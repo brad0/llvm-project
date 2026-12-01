@@ -84,6 +84,10 @@ def MipsExtractElementF64 : SDNode<"MipsISD::ExtractElementF64",
 def MipsExtractElementF64_FPR : SDNode<"MipsISD::ExtractElementF64_FPR",
                                    SDT_MipsExtractElementF64_FPR>;
 
+// The CLASS.fmt mask of a floating-point value, moved to a GPR.
+def SDT_MipsFClass : SDTypeProfile<1, 1, [SDTCisVT<0, i32>, SDTCisFP<1>]>;
+def MipsFClass : SDNode<"MipsISD::FCLASS", SDT_MipsFClass>;
+
 // Node used to generate an MTC1 i32 to f64 instruction
 def MipsMTC1_D64 : SDNode<"MipsISD::MTC1_D64", SDT_MipsMTC1_D64>;
 

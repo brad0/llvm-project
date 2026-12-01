@@ -257,8 +257,8 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
       setOperationAction(ISD::STRICT_FMINNUM, MVT::f64, Legal);
       setOperationAction(ISD::STRICT_FMAXNUM, MVT::f64, Legal);
     }
-    setOperationAction(ISD::IS_FPCLASS, MVT::f32, Legal);
-    setOperationAction(ISD::IS_FPCLASS, MVT::f64, Legal);
+    setOperationAction(ISD::IS_FPCLASS, MVT::f32, Custom);
+    setOperationAction(ISD::IS_FPCLASS, MVT::f64, Custom);
     setOperationAction(ISD::FCANONICALIZE, MVT::f32, Legal);
     setOperationAction(ISD::FCANONICALIZE, MVT::f64, Legal);
   } else {
@@ -1312,6 +1312,8 @@ LowerOperation(SDValue Op, SelectionDAG &DAG) const
     return lowerFNEG(Op, DAG);
   case ISD::FCANONICALIZE:
     return lowerFCANONICALIZE(Op, DAG);
+  case ISD::IS_FPCLASS:
+    return lowerIS_FPCLASS(Op, DAG);
   case ISD::FRAMEADDR:          return lowerFRAMEADDR(Op, DAG);
   case ISD::RETURNADDR:         return lowerRETURNADDR(Op, DAG);
   case ISD::EH_RETURN:          return lowerEH_RETURN(Op, DAG);
@@ -2834,6 +2836,41 @@ SDValue MipsTargetLowering::lowerFNEG(SDValue Op, SelectionDAG &DAG) const {
   Hi = DAG.getNode(ISD::XOR, DL, MVT::i32, Hi,
                    DAG.getConstant(APInt::getSignMask(32), DL, MVT::i32));
   return DAG.getNode(MipsISD::BuildPairF64, DL, MVT::f64, Lo, Hi);
+}
+
+SDValue MipsTargetLowering::lowerIS_FPCLASS(SDValue Op,
+                                            SelectionDAG &DAG) const {
+  SDLoc DL(Op);
+  auto Check = static_cast<FPClassTest>(Op.getConstantOperandVal(1));
+  unsigned Mask = 0;
+  if (Check & fcSNan)
+    Mask |= Mips::FClassMaskSignalingNaN;
+  if (Check & fcQNan)
+    Mask |= Mips::FClassMaskQuietNaN;
+  if (Check & fcPosInf)
+    Mask |= Mips::FClassMaskPositiveInfinity;
+  if (Check & fcNegInf)
+    Mask |= Mips::FClassMaskNegativeInfinity;
+  if (Check & fcPosNormal)
+    Mask |= Mips::FClassMaskPositiveNormal;
+  if (Check & fcNegNormal)
+    Mask |= Mips::FClassMaskNegativeNormal;
+  if (Check & fcPosSubnormal)
+    Mask |= Mips::FClassMaskPositiveSubnormal;
+  if (Check & fcNegSubnormal)
+    Mask |= Mips::FClassMaskNegativeSubnormal;
+  if (Check & fcPosZero)
+    Mask |= Mips::FClassMaskPositiveZero;
+  if (Check & fcNegZero)
+    Mask |= Mips::FClassMaskNegativeZero;
+
+  // Expose the test as (CLASS & Mask) != 0 so that branches and selects can
+  // use the masked value directly.
+  SDValue Class = DAG.getNode(MipsISD::FCLASS, DL, MVT::i32, Op.getOperand(0));
+  SDValue And = DAG.getNode(ISD::AND, DL, MVT::i32, Class,
+                            DAG.getConstant(Mask, DL, MVT::i32));
+  return DAG.getSetCC(DL, Op.getValueType(), And,
+                      DAG.getConstant(0, DL, MVT::i32), ISD::SETNE);
 }
 
 SDValue MipsTargetLowering::lowerFCANONICALIZE(SDValue Op,

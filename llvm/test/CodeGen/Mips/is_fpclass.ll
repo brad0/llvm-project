@@ -17,9 +17,9 @@ define i1 @isnan_float(float %x) nounwind {
 ; MMR6-LABEL: isnan_float:
 ; MMR6:       # %bb.0:
 ; MMR6-NEXT:    class.s $f0, $f12
-; MMR6-NEXT:    mfc1 $1, $f0
-; MMR6-NEXT:    andi $1, $1, 3
-; MMR6-NEXT:    sltu $2, $zero, $1
+; MMR6-NEXT:    mfc1 $2, $f0
+; MMR6-NEXT:    andi16 $2, $2, 3
+; MMR6-NEXT:    sltu $2, $zero, $2
 ; MMR6-NEXT:    jrc $ra
   %1 = call i1 @llvm.is.fpclass.f32(float %x, i32 3)  ; nan
   ret i1 %1
@@ -37,9 +37,9 @@ define i1 @isnan_double(double %x) nounwind {
 ; MMR6-LABEL: isnan_double:
 ; MMR6:       # %bb.0:
 ; MMR6-NEXT:    class.d $f0, $f12
-; MMR6-NEXT:    mfc1 $1, $f0
-; MMR6-NEXT:    andi $1, $1, 3
-; MMR6-NEXT:    sltu $2, $zero, $1
+; MMR6-NEXT:    mfc1 $2, $f0
+; MMR6-NEXT:    andi16 $2, $2, 3
+; MMR6-NEXT:    sltu $2, $zero, $2
 ; MMR6-NEXT:    jrc $ra
   %1 = call i1 @llvm.is.fpclass.f64(double %x, i32 3)  ; nan
   ret i1 %1
@@ -57,9 +57,9 @@ define i1 @isnan_float_strictfp(float %x) strictfp nounwind {
 ; MMR6-LABEL: isnan_float_strictfp:
 ; MMR6:       # %bb.0:
 ; MMR6-NEXT:    class.s $f0, $f12
-; MMR6-NEXT:    mfc1 $1, $f0
-; MMR6-NEXT:    andi $1, $1, 3
-; MMR6-NEXT:    sltu $2, $zero, $1
+; MMR6-NEXT:    mfc1 $2, $f0
+; MMR6-NEXT:    andi16 $2, $2, 3
+; MMR6-NEXT:    sltu $2, $zero, $2
 ; MMR6-NEXT:    jrc $ra
   %1 = call i1 @llvm.is.fpclass.f32(float %x, i32 3) strictfp ; nan
   ret i1 %1
@@ -77,9 +77,9 @@ define i1 @isnan_double_strictfp(double %x) strictfp nounwind {
 ; MMR6-LABEL: isnan_double_strictfp:
 ; MMR6:       # %bb.0:
 ; MMR6-NEXT:    class.d $f0, $f12
-; MMR6-NEXT:    mfc1 $1, $f0
-; MMR6-NEXT:    andi $1, $1, 3
-; MMR6-NEXT:    sltu $2, $zero, $1
+; MMR6-NEXT:    mfc1 $2, $f0
+; MMR6-NEXT:    andi16 $2, $2, 3
+; MMR6-NEXT:    sltu $2, $zero, $2
 ; MMR6-NEXT:    jrc $ra
   %1 = call i1 @llvm.is.fpclass.f64(double %x, i32 3) strictfp ; nan
   ret i1 %1
@@ -190,16 +190,14 @@ define i1 @issnan_float(float %x) nounwind {
 ; R6:       # %bb.0:
 ; R6-NEXT:    class.s $f0, $f12
 ; R6-NEXT:    mfc1 $1, $f0
-; R6-NEXT:    andi $1, $1, 1
 ; R6-NEXT:    jr $ra
-; R6-NEXT:    sltu $2, $zero, $1
+; R6-NEXT:    andi $2, $1, 1
 ;
 ; MMR6-LABEL: issnan_float:
 ; MMR6:       # %bb.0:
 ; MMR6-NEXT:    class.s $f0, $f12
-; MMR6-NEXT:    mfc1 $1, $f0
-; MMR6-NEXT:    andi $1, $1, 1
-; MMR6-NEXT:    sltu $2, $zero, $1
+; MMR6-NEXT:    mfc1 $2, $f0
+; MMR6-NEXT:    andi16 $2, $2, 1
 ; MMR6-NEXT:    jrc $ra
   %1 = call i1 @llvm.is.fpclass.f32(float %x, i32 1)
   ret i1 %1
@@ -210,16 +208,14 @@ define i1 @issnan_double(double %x) nounwind {
 ; R6:       # %bb.0:
 ; R6-NEXT:    class.d $f0, $f12
 ; R6-NEXT:    mfc1 $1, $f0
-; R6-NEXT:    andi $1, $1, 1
 ; R6-NEXT:    jr $ra
-; R6-NEXT:    sltu $2, $zero, $1
+; R6-NEXT:    andi $2, $1, 1
 ;
 ; MMR6-LABEL: issnan_double:
 ; MMR6:       # %bb.0:
 ; MMR6-NEXT:    class.d $f0, $f12
-; MMR6-NEXT:    mfc1 $1, $f0
-; MMR6-NEXT:    andi $1, $1, 1
-; MMR6-NEXT:    sltu $2, $zero, $1
+; MMR6-NEXT:    mfc1 $2, $f0
+; MMR6-NEXT:    andi16 $2, $2, 1
 ; MMR6-NEXT:    jrc $ra
   %1 = call i1 @llvm.is.fpclass.f64(double %x, i32 1)
   ret i1 %1
@@ -232,14 +228,14 @@ define i1 @isqnan_float(float %x) nounwind {
 ; R6-NEXT:    mfc1 $1, $f0
 ; R6-NEXT:    andi $1, $1, 2
 ; R6-NEXT:    jr $ra
-; R6-NEXT:    sltu $2, $zero, $1
+; R6-NEXT:    srl $2, $1, 1
 ;
 ; MMR6-LABEL: isqnan_float:
 ; MMR6:       # %bb.0:
 ; MMR6-NEXT:    class.s $f0, $f12
-; MMR6-NEXT:    mfc1 $1, $f0
-; MMR6-NEXT:    andi $1, $1, 2
-; MMR6-NEXT:    sltu $2, $zero, $1
+; MMR6-NEXT:    mfc1 $2, $f0
+; MMR6-NEXT:    andi16 $2, $2, 2
+; MMR6-NEXT:    srl16 $2, $2, 1
 ; MMR6-NEXT:    jrc $ra
   %1 = call i1 @llvm.is.fpclass.f32(float %x, i32 2)
   ret i1 %1
@@ -252,14 +248,14 @@ define i1 @isqnan_double(double %x) nounwind {
 ; R6-NEXT:    mfc1 $1, $f0
 ; R6-NEXT:    andi $1, $1, 2
 ; R6-NEXT:    jr $ra
-; R6-NEXT:    sltu $2, $zero, $1
+; R6-NEXT:    srl $2, $1, 1
 ;
 ; MMR6-LABEL: isqnan_double:
 ; MMR6:       # %bb.0:
 ; MMR6-NEXT:    class.d $f0, $f12
-; MMR6-NEXT:    mfc1 $1, $f0
-; MMR6-NEXT:    andi $1, $1, 2
-; MMR6-NEXT:    sltu $2, $zero, $1
+; MMR6-NEXT:    mfc1 $2, $f0
+; MMR6-NEXT:    andi16 $2, $2, 2
+; MMR6-NEXT:    srl16 $2, $2, 1
 ; MMR6-NEXT:    jrc $ra
   %1 = call i1 @llvm.is.fpclass.f64(double %x, i32 2)
   ret i1 %1
@@ -272,14 +268,14 @@ define i1 @isposzero_double(double %x) nounwind {
 ; R6-NEXT:    mfc1 $1, $f0
 ; R6-NEXT:    andi $1, $1, 512
 ; R6-NEXT:    jr $ra
-; R6-NEXT:    sltu $2, $zero, $1
+; R6-NEXT:    srl $2, $1, 9
 ;
 ; MMR6-LABEL: isposzero_double:
 ; MMR6:       # %bb.0:
 ; MMR6-NEXT:    class.d $f0, $f12
 ; MMR6-NEXT:    mfc1 $1, $f0
 ; MMR6-NEXT:    andi $1, $1, 512
-; MMR6-NEXT:    sltu $2, $zero, $1
+; MMR6-NEXT:    srl $2, $1, 9
 ; MMR6-NEXT:    jrc $ra
   %1 = call i1 @llvm.is.fpclass.f64(double %x, i32 64)
   ret i1 %1
@@ -292,14 +288,14 @@ define i1 @isnegzero_double(double %x) nounwind {
 ; R6-NEXT:    mfc1 $1, $f0
 ; R6-NEXT:    andi $1, $1, 32
 ; R6-NEXT:    jr $ra
-; R6-NEXT:    sltu $2, $zero, $1
+; R6-NEXT:    srl $2, $1, 5
 ;
 ; MMR6-LABEL: isnegzero_double:
 ; MMR6:       # %bb.0:
 ; MMR6-NEXT:    class.d $f0, $f12
-; MMR6-NEXT:    mfc1 $1, $f0
-; MMR6-NEXT:    andi $1, $1, 32
-; MMR6-NEXT:    sltu $2, $zero, $1
+; MMR6-NEXT:    mfc1 $2, $f0
+; MMR6-NEXT:    andi16 $2, $2, 32
+; MMR6-NEXT:    srl16 $2, $2, 5
 ; MMR6-NEXT:    jrc $ra
   %1 = call i1 @llvm.is.fpclass.f64(double %x, i32 32)
   ret i1 %1
@@ -312,14 +308,14 @@ define i1 @isposnormal_double(double %x) nounwind {
 ; R6-NEXT:    mfc1 $1, $f0
 ; R6-NEXT:    andi $1, $1, 128
 ; R6-NEXT:    jr $ra
-; R6-NEXT:    sltu $2, $zero, $1
+; R6-NEXT:    srl $2, $1, 7
 ;
 ; MMR6-LABEL: isposnormal_double:
 ; MMR6:       # %bb.0:
 ; MMR6-NEXT:    class.d $f0, $f12
-; MMR6-NEXT:    mfc1 $1, $f0
-; MMR6-NEXT:    andi $1, $1, 128
-; MMR6-NEXT:    sltu $2, $zero, $1
+; MMR6-NEXT:    mfc1 $2, $f0
+; MMR6-NEXT:    andi16 $2, $2, 128
+; MMR6-NEXT:    srl16 $2, $2, 7
 ; MMR6-NEXT:    jrc $ra
   %1 = call i1 @llvm.is.fpclass.f64(double %x, i32 256)
   ret i1 %1
@@ -332,14 +328,14 @@ define i1 @isnegnormal_double(double %x) nounwind {
 ; R6-NEXT:    mfc1 $1, $f0
 ; R6-NEXT:    andi $1, $1, 8
 ; R6-NEXT:    jr $ra
-; R6-NEXT:    sltu $2, $zero, $1
+; R6-NEXT:    srl $2, $1, 3
 ;
 ; MMR6-LABEL: isnegnormal_double:
 ; MMR6:       # %bb.0:
 ; MMR6-NEXT:    class.d $f0, $f12
-; MMR6-NEXT:    mfc1 $1, $f0
-; MMR6-NEXT:    andi $1, $1, 8
-; MMR6-NEXT:    sltu $2, $zero, $1
+; MMR6-NEXT:    mfc1 $2, $f0
+; MMR6-NEXT:    andi16 $2, $2, 8
+; MMR6-NEXT:    srl16 $2, $2, 3
 ; MMR6-NEXT:    jrc $ra
   %1 = call i1 @llvm.is.fpclass.f64(double %x, i32 8)
   ret i1 %1
@@ -405,5 +401,130 @@ define i1 @isclass_1c0_float(float %x) nounwind {
   ret i1 %1
 }
 
+; The masked class value can feed a branch, select or zext directly.
+define void @isinf_double_branch(double %x) nounwind {
+; R6-LABEL: isinf_double_branch:
+; R6:       # %bb.0:
+; R6-NEXT:    addiu $sp, $sp, -24
+; R6-NEXT:    sw $ra, 20($sp) # 4-byte Folded Spill
+; R6-NEXT:    class.d $f0, $f12
+; R6-NEXT:    mfc1 $1, $f0
+; R6-NEXT:    andi $1, $1, 68
+; R6-NEXT:    beqzc $1, $BB20_2
+; R6-NEXT:    nop
+; R6-NEXT:  # %bb.1: # %t
+; R6-NEXT:    balc a
+; R6-NEXT:    lw $ra, 20($sp) # 4-byte Folded Reload
+; R6-NEXT:    jr $ra
+; R6-NEXT:    addiu $sp, $sp, 24
+; R6-NEXT:  $BB20_2: # %f
+; R6-NEXT:    balc b
+; R6-NEXT:    lw $ra, 20($sp) # 4-byte Folded Reload
+; R6-NEXT:    jr $ra
+; R6-NEXT:    addiu $sp, $sp, 24
+;
+; MMR6-LABEL: isinf_double_branch:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    addiu $sp, $sp, -24
+; MMR6-NEXT:    sw $ra, 20($sp) # 4-byte Folded Spill
+; MMR6-NEXT:    class.d $f0, $f12
+; MMR6-NEXT:    mfc1 $1, $f0
+; MMR6-NEXT:    andi $1, $1, 68
+; MMR6-NEXT:    beqzc $1, $BB20_2
+; MMR6-NEXT:  # %bb.1: # %t
+; MMR6-NEXT:    balc a
+; MMR6-NEXT:    lw $ra, 20($sp) # 4-byte Folded Reload
+; MMR6-NEXT:    addiu $sp, $sp, 24
+; MMR6-NEXT:    jrc $ra
+; MMR6-NEXT:  $BB20_2: # %f
+; MMR6-NEXT:    balc b
+; MMR6-NEXT:    lw $ra, 20($sp) # 4-byte Folded Reload
+; MMR6-NEXT:    addiu $sp, $sp, 24
+; MMR6-NEXT:    jrc $ra
+  %c = call i1 @llvm.is.fpclass.f64(double %x, i32 516)  ; 0x204 = "inf"
+  br i1 %c, label %t, label %f
+t:
+  call void @a()
+  ret void
+f:
+  call void @b()
+  ret void
+}
+
+define i32 @isnan_float_select(float %x, i32 %p, i32 %q) nounwind {
+; R6-LABEL: isnan_float_select:
+; R6:       # %bb.0:
+; R6-NEXT:    class.s $f0, $f12
+; R6-NEXT:    mfc1 $1, $f0
+; R6-NEXT:    andi $1, $1, 3
+; R6-NEXT:    seleqz $2, $6, $1
+; R6-NEXT:    selnez $1, $5, $1
+; R6-NEXT:    jr $ra
+; R6-NEXT:    or $2, $1, $2
+;
+; MMR6-LABEL: isnan_float_select:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    class.s $f0, $f12
+; MMR6-NEXT:    mfc1 $2, $f0
+; MMR6-NEXT:    andi16 $2, $2, 3
+; MMR6-NEXT:    seleqz $1, $6, $2
+; MMR6-NEXT:    selnez $2, $5, $2
+; MMR6-NEXT:    or $2, $2, $1
+; MMR6-NEXT:    jrc $ra
+  %c = call i1 @llvm.is.fpclass.f32(float %x, i32 3)  ; nan
+  %r = select i1 %c, i32 %p, i32 %q
+  ret i32 %r
+}
+
+define double @isnan_double_select_double(double %x, double %p, double %q) nounwind {
+; R6-LABEL: isnan_double_select_double:
+; R6:       # %bb.0:
+; R6-NEXT:    class.d $f0, $f12
+; R6-NEXT:    mfc1 $1, $f0
+; R6-NEXT:    andi $1, $1, 3
+; R6-NEXT:    sltu $1, $zero, $1
+; R6-NEXT:    mtc1 $1, $f0
+; R6-NEXT:    ldc1 $f1, 16($sp)
+; R6-NEXT:    jr $ra
+; R6-NEXT:    sel.d $f0, $f1, $f14
+;
+; MMR6-LABEL: isnan_double_select_double:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    class.d $f0, $f12
+; MMR6-NEXT:    mfc1 $2, $f0
+; MMR6-NEXT:    andi16 $2, $2, 3
+; MMR6-NEXT:    sltu $1, $zero, $2
+; MMR6-NEXT:    mtc1 $1, $f0
+; MMR6-NEXT:    ldc1 $f1, 16($sp)
+; MMR6-NEXT:    sel.d $f0, $f1, $f14
+; MMR6-NEXT:    jrc $ra
+  %c = call i1 @llvm.is.fpclass.f64(double %x, i32 3)  ; nan
+  %r = select i1 %c, double %p, double %q
+  ret double %r
+}
+
+define i32 @isinf_double_zext(double %x) nounwind {
+; R6-LABEL: isinf_double_zext:
+; R6:       # %bb.0:
+; R6-NEXT:    class.d $f0, $f12
+; R6-NEXT:    mfc1 $1, $f0
+; R6-NEXT:    andi $1, $1, 68
+; R6-NEXT:    jr $ra
+; R6-NEXT:    sltu $2, $zero, $1
+;
+; MMR6-LABEL: isinf_double_zext:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    class.d $f0, $f12
+; MMR6-NEXT:    mfc1 $1, $f0
+; MMR6-NEXT:    andi $1, $1, 68
+; MMR6-NEXT:    sltu $2, $zero, $1
+; MMR6-NEXT:    jrc $ra
+  %c = call i1 @llvm.is.fpclass.f64(double %x, i32 516)  ; 0x204 = "inf"
+  %r = zext i1 %c to i32
+  ret i32 %r
+}
+
 declare i1 @llvm.is.fpclass.f32(float, i32)
 declare i1 @llvm.is.fpclass.f64(double, i32)
+declare void @a()
+declare void @b()
