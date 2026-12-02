@@ -425,12 +425,11 @@ define i64 @masked_insert_middle(i64 %a, i64 %b) {
 define i64 @masked_insert_upper_commuted(i64 %a, i64 %b) {
 ; MIPS32R2-LABEL: masked_insert_upper_commuted:
 ; MIPS32R2:       # %bb.0:
-; MIPS32R2-NEXT:    lui $1, 65535
-; MIPS32R2-NEXT:    andi $3, $6, 65535
+; MIPS32R2-NEXT:    move $3, $5
 ; MIPS32R2-NEXT:    move $2, $4
-; MIPS32R2-NEXT:    and $1, $5, $1
+; MIPS32R2-NEXT:    ins $3, $6, 0, 16
 ; MIPS32R2-NEXT:    jr $ra
-; MIPS32R2-NEXT:    or $3, $3, $1
+; MIPS32R2-NEXT:    nop
 ;
 ; MIPS64R2-LABEL: masked_insert_upper_commuted:
 ; MIPS64R2:       # %bb.0:
@@ -469,9 +468,8 @@ define i64 @masked_insert_upper(i64 %a, i64 %b) {
 ; MIPS32R2-LABEL: masked_insert_upper:
 ; MIPS32R2:       # %bb.0:
 ; MIPS32R2-NEXT:    move $3, $5
-; MIPS32R2-NEXT:    andi $1, $6, 65535
 ; MIPS32R2-NEXT:    move $2, $4
-; MIPS32R2-NEXT:    ins $3, $1, 0, 16
+; MIPS32R2-NEXT:    ins $3, $6, 0, 16
 ; MIPS32R2-NEXT:    jr $ra
 ; MIPS32R2-NEXT:    nop
 ;
@@ -585,38 +583,26 @@ define i64 @masked_insert_tail_commuted(i64 %a, i64 %b) {
 define i64 @masked_insert_positioned_commuted(i64 %a, i64 %b) {
 ; MIPS32R2-LABEL: masked_insert_positioned_commuted:
 ; MIPS32R2:       # %bb.0:
-; MIPS32R2-NEXT:    lui $1, 65535
-; MIPS32R2-NEXT:    andi $3, $7, 65535
+; MIPS32R2-NEXT:    move $3, $5
 ; MIPS32R2-NEXT:    move $2, $4
-; MIPS32R2-NEXT:    and $1, $5, $1
+; MIPS32R2-NEXT:    ins $3, $7, 0, 16
 ; MIPS32R2-NEXT:    jr $ra
-; MIPS32R2-NEXT:    or $3, $3, $1
+; MIPS32R2-NEXT:    nop
 ;
 ; MIPS64R2-LABEL: masked_insert_positioned_commuted:
 ; MIPS64R2:       # %bb.0:
-; MIPS64R2-NEXT:    lui $2, 65535
-; MIPS64R2-NEXT:    ori $1, $zero, 65535
-; MIPS64R2-NEXT:    daddiu $2, $2, 1
-; MIPS64R2-NEXT:    dsll $1, $1, 32
-; MIPS64R2-NEXT:    dsll $2, $2, 32
-; MIPS64R2-NEXT:    and $1, $5, $1
-; MIPS64R2-NEXT:    daddiu $2, $2, -1
-; MIPS64R2-NEXT:    and $2, $4, $2
+; MIPS64R2-NEXT:    move $2, $4
+; MIPS64R2-NEXT:    dsrl $1, $5, 32
+; MIPS64R2-NEXT:    dinsu $2, $1, 32, 16
 ; MIPS64R2-NEXT:    jr $ra
-; MIPS64R2-NEXT:    or $2, $1, $2
+; MIPS64R2-NEXT:    nop
 ;
 ; MIPS64R6-LABEL: masked_insert_positioned_commuted:
 ; MIPS64R6:       # %bb.0:
-; MIPS64R6-NEXT:    lui $2, 65535
-; MIPS64R6-NEXT:    ori $1, $zero, 65535
-; MIPS64R6-NEXT:    daddiu $2, $2, 1
-; MIPS64R6-NEXT:    dsll $1, $1, 32
-; MIPS64R6-NEXT:    dsll $2, $2, 32
-; MIPS64R6-NEXT:    and $1, $5, $1
-; MIPS64R6-NEXT:    daddiu $2, $2, -1
-; MIPS64R6-NEXT:    and $2, $4, $2
-; MIPS64R6-NEXT:    jr $ra
-; MIPS64R6-NEXT:    or $2, $1, $2
+; MIPS64R6-NEXT:    move $2, $4
+; MIPS64R6-NEXT:    dsrl $1, $5, 32
+; MIPS64R6-NEXT:    dinsu $2, $1, 32, 16
+; MIPS64R6-NEXT:    jrc $ra
 ;
 ; MIPS3-LABEL: masked_insert_positioned_commuted:
 ; MIPS3:       # %bb.0:
@@ -640,30 +626,23 @@ define i64 @masked_insert_positioned(i64 %a, i64 %b) {
 ; MIPS32R2-LABEL: masked_insert_positioned:
 ; MIPS32R2:       # %bb.0:
 ; MIPS32R2-NEXT:    move $3, $5
-; MIPS32R2-NEXT:    andi $1, $7, 65535
 ; MIPS32R2-NEXT:    move $2, $4
-; MIPS32R2-NEXT:    ins $3, $1, 0, 16
+; MIPS32R2-NEXT:    ins $3, $7, 0, 16
 ; MIPS32R2-NEXT:    jr $ra
 ; MIPS32R2-NEXT:    nop
 ;
 ; MIPS64R2-LABEL: masked_insert_positioned:
 ; MIPS64R2:       # %bb.0:
-; MIPS64R2-NEXT:    ori $1, $zero, 65535
 ; MIPS64R2-NEXT:    move $2, $4
-; MIPS64R2-NEXT:    dsll $1, $1, 32
-; MIPS64R2-NEXT:    and $1, $5, $1
-; MIPS64R2-NEXT:    dsrl $1, $1, 32
+; MIPS64R2-NEXT:    dsrl $1, $5, 32
 ; MIPS64R2-NEXT:    dinsu $2, $1, 32, 16
 ; MIPS64R2-NEXT:    jr $ra
 ; MIPS64R2-NEXT:    nop
 ;
 ; MIPS64R6-LABEL: masked_insert_positioned:
 ; MIPS64R6:       # %bb.0:
-; MIPS64R6-NEXT:    ori $1, $zero, 65535
 ; MIPS64R6-NEXT:    move $2, $4
-; MIPS64R6-NEXT:    dsll $1, $1, 32
-; MIPS64R6-NEXT:    and $1, $5, $1
-; MIPS64R6-NEXT:    dsrl $1, $1, 32
+; MIPS64R6-NEXT:    dsrl $1, $5, 32
 ; MIPS64R6-NEXT:    dinsu $2, $1, 32, 16
 ; MIPS64R6-NEXT:    jrc $ra
 ;
@@ -839,37 +818,30 @@ define i64 @masked_insert_overlap(i64 %a, i64 %b) {
 define i64 @masked_insert_misaligned(i64 %a, i64 %b) {
 ; MIPS32R2-LABEL: masked_insert_misaligned:
 ; MIPS32R2:       # %bb.0:
-; MIPS32R2-NEXT:    lui $1, 65280
-; MIPS32R2-NEXT:    sll $2, $6, 17
+; MIPS32R2-NEXT:    sll $1, $6, 1
+; MIPS32R2-NEXT:    move $2, $4
 ; MIPS32R2-NEXT:    move $3, $5
-; MIPS32R2-NEXT:    ori $1, $1, 65535
-; MIPS32R2-NEXT:    and $1, $4, $1
-; MIPS32R2-NEXT:    lui $4, 254
-; MIPS32R2-NEXT:    and $2, $2, $4
+; MIPS32R2-NEXT:    andi $1, $1, 254
+; MIPS32R2-NEXT:    ins $2, $1, 16, 8
 ; MIPS32R2-NEXT:    jr $ra
-; MIPS32R2-NEXT:    or $2, $2, $1
+; MIPS32R2-NEXT:    nop
 ;
 ; MIPS64R2-LABEL: masked_insert_misaligned:
 ; MIPS64R2:       # %bb.0:
-; MIPS64R2-NEXT:    lui $1, 65280
-; MIPS64R2-NEXT:    dsll $2, $5, 17
-; MIPS64R2-NEXT:    lui $3, 254
-; MIPS64R2-NEXT:    ori $1, $1, 65535
-; MIPS64R2-NEXT:    and $2, $2, $3
-; MIPS64R2-NEXT:    and $1, $4, $1
+; MIPS64R2-NEXT:    dsll $1, $5, 1
+; MIPS64R2-NEXT:    move $2, $4
+; MIPS64R2-NEXT:    andi $1, $1, 254
+; MIPS64R2-NEXT:    dins $2, $1, 16, 8
 ; MIPS64R2-NEXT:    jr $ra
-; MIPS64R2-NEXT:    or $2, $2, $1
+; MIPS64R2-NEXT:    nop
 ;
 ; MIPS64R6-LABEL: masked_insert_misaligned:
 ; MIPS64R6:       # %bb.0:
-; MIPS64R6-NEXT:    lui $1, 65280
-; MIPS64R6-NEXT:    dsll $2, $5, 17
-; MIPS64R6-NEXT:    lui $3, 254
-; MIPS64R6-NEXT:    ori $1, $1, 65535
-; MIPS64R6-NEXT:    and $2, $2, $3
-; MIPS64R6-NEXT:    and $1, $4, $1
-; MIPS64R6-NEXT:    jr $ra
-; MIPS64R6-NEXT:    or $2, $2, $1
+; MIPS64R6-NEXT:    dsll $1, $5, 1
+; MIPS64R6-NEXT:    move $2, $4
+; MIPS64R6-NEXT:    andi $1, $1, 254
+; MIPS64R6-NEXT:    dins $2, $1, 16, 8
+; MIPS64R6-NEXT:    jrc $ra
 ;
 ; MIPS3-LABEL: masked_insert_misaligned:
 ; MIPS3:       # %bb.0:
@@ -943,28 +915,27 @@ define i64 @masked_insert_sparse(i64 %a, i64 %b) {
 define i64 @masked_insert_small(i64 %a, i64 %b) {
 ; MIPS32R2-LABEL: masked_insert_small:
 ; MIPS32R2:       # %bb.0:
-; MIPS32R2-NEXT:    addiu $1, $zero, -3
-; MIPS32R2-NEXT:    andi $2, $6, 2
+; MIPS32R2-NEXT:    move $2, $4
+; MIPS32R2-NEXT:    srl $1, $6, 1
 ; MIPS32R2-NEXT:    move $3, $5
-; MIPS32R2-NEXT:    and $1, $4, $1
+; MIPS32R2-NEXT:    ins $2, $1, 1, 1
 ; MIPS32R2-NEXT:    jr $ra
-; MIPS32R2-NEXT:    or $2, $2, $1
+; MIPS32R2-NEXT:    nop
 ;
 ; MIPS64R2-LABEL: masked_insert_small:
 ; MIPS64R2:       # %bb.0:
-; MIPS64R2-NEXT:    daddiu $1, $zero, -3
-; MIPS64R2-NEXT:    andi $2, $5, 2
-; MIPS64R2-NEXT:    and $1, $4, $1
+; MIPS64R2-NEXT:    move $2, $4
+; MIPS64R2-NEXT:    dsrl $1, $5, 1
+; MIPS64R2-NEXT:    dins $2, $1, 1, 1
 ; MIPS64R2-NEXT:    jr $ra
-; MIPS64R2-NEXT:    or $2, $2, $1
+; MIPS64R2-NEXT:    nop
 ;
 ; MIPS64R6-LABEL: masked_insert_small:
 ; MIPS64R6:       # %bb.0:
-; MIPS64R6-NEXT:    daddiu $1, $zero, -3
-; MIPS64R6-NEXT:    andi $2, $5, 2
-; MIPS64R6-NEXT:    and $1, $4, $1
-; MIPS64R6-NEXT:    jr $ra
-; MIPS64R6-NEXT:    or $2, $2, $1
+; MIPS64R6-NEXT:    move $2, $4
+; MIPS64R6-NEXT:    dsrl $1, $5, 1
+; MIPS64R6-NEXT:    dins $2, $1, 1, 1
+; MIPS64R6-NEXT:    jrc $ra
 ;
 ; MIPS3-LABEL: masked_insert_small:
 ; MIPS3:       # %bb.0:
@@ -982,28 +953,27 @@ define i64 @masked_insert_small(i64 %a, i64 %b) {
 define i64 @masked_insert_small_wider(i64 %a, i64 %b) {
 ; MIPS32R2-LABEL: masked_insert_small_wider:
 ; MIPS32R2:       # %bb.0:
-; MIPS32R2-NEXT:    addiu $1, $zero, -7
-; MIPS32R2-NEXT:    andi $2, $6, 6
+; MIPS32R2-NEXT:    move $2, $4
+; MIPS32R2-NEXT:    srl $1, $6, 1
 ; MIPS32R2-NEXT:    move $3, $5
-; MIPS32R2-NEXT:    and $1, $4, $1
+; MIPS32R2-NEXT:    ins $2, $1, 1, 2
 ; MIPS32R2-NEXT:    jr $ra
-; MIPS32R2-NEXT:    or $2, $2, $1
+; MIPS32R2-NEXT:    nop
 ;
 ; MIPS64R2-LABEL: masked_insert_small_wider:
 ; MIPS64R2:       # %bb.0:
-; MIPS64R2-NEXT:    daddiu $1, $zero, -7
-; MIPS64R2-NEXT:    andi $2, $5, 6
-; MIPS64R2-NEXT:    and $1, $4, $1
+; MIPS64R2-NEXT:    move $2, $4
+; MIPS64R2-NEXT:    dsrl $1, $5, 1
+; MIPS64R2-NEXT:    dins $2, $1, 1, 2
 ; MIPS64R2-NEXT:    jr $ra
-; MIPS64R2-NEXT:    or $2, $2, $1
+; MIPS64R2-NEXT:    nop
 ;
 ; MIPS64R6-LABEL: masked_insert_small_wider:
 ; MIPS64R6:       # %bb.0:
-; MIPS64R6-NEXT:    daddiu $1, $zero, -7
-; MIPS64R6-NEXT:    andi $2, $5, 6
-; MIPS64R6-NEXT:    and $1, $4, $1
-; MIPS64R6-NEXT:    jr $ra
-; MIPS64R6-NEXT:    or $2, $2, $1
+; MIPS64R6-NEXT:    move $2, $4
+; MIPS64R6-NEXT:    dsrl $1, $5, 1
+; MIPS64R6-NEXT:    dins $2, $1, 1, 2
+; MIPS64R6-NEXT:    jrc $ra
 ;
 ; MIPS3-LABEL: masked_insert_small_wider:
 ; MIPS3:       # %bb.0:
@@ -1022,13 +992,11 @@ define i64 @masked_insert_small_wider(i64 %a, i64 %b) {
 define i64 @positioned_low_mask(i64 %a, i64 %b) {
 ; MIPS32R2-LABEL: positioned_low_mask:
 ; MIPS32R2:       # %bb.0:
-; MIPS32R2-NEXT:    addiu $1, $zero, -65
 ; MIPS32R2-NEXT:    move $2, $4
-; MIPS32R2-NEXT:    and $3, $5, $1
-; MIPS32R2-NEXT:    andi $1, $6, 4095
-; MIPS32R2-NEXT:    ins $2, $1, 0, 12
+; MIPS32R2-NEXT:    addiu $1, $zero, -65
+; MIPS32R2-NEXT:    ins $2, $6, 0, 12
 ; MIPS32R2-NEXT:    jr $ra
-; MIPS32R2-NEXT:    nop
+; MIPS32R2-NEXT:    and $3, $5, $1
 ;
 ; MIPS64R2-LABEL: positioned_low_mask:
 ; MIPS64R2:       # %bb.0:
@@ -1071,38 +1039,33 @@ define i64 @positioned_low_mask(i64 %a, i64 %b) {
 define i64 @positioned_low_mask_commuted(i64 %a, i64 %b) {
 ; MIPS32R2-LABEL: positioned_low_mask_commuted:
 ; MIPS32R2:       # %bb.0:
+; MIPS32R2-NEXT:    move $2, $4
 ; MIPS32R2-NEXT:    addiu $1, $zero, -65
-; MIPS32R2-NEXT:    andi $2, $6, 4095
-; MIPS32R2-NEXT:    and $3, $5, $1
-; MIPS32R2-NEXT:    addiu $1, $zero, -4096
-; MIPS32R2-NEXT:    and $1, $4, $1
+; MIPS32R2-NEXT:    ins $2, $6, 0, 12
 ; MIPS32R2-NEXT:    jr $ra
-; MIPS32R2-NEXT:    or $2, $2, $1
+; MIPS32R2-NEXT:    and $3, $5, $1
 ;
 ; MIPS64R2-LABEL: positioned_low_mask_commuted:
 ; MIPS64R2:       # %bb.0:
 ; MIPS64R2-NEXT:    lui $1, 1024
-; MIPS64R2-NEXT:    move $2, $5
+; MIPS64R2-NEXT:    andi $2, $5, 4095
 ; MIPS64R2-NEXT:    daddiu $1, $1, -1
 ; MIPS64R2-NEXT:    dsll $1, $1, 38
 ; MIPS64R2-NEXT:    daddiu $1, $1, -4096
 ; MIPS64R2-NEXT:    and $1, $4, $1
-; MIPS64R2-NEXT:    dsrl $1, $1, 12
-; MIPS64R2-NEXT:    dinsm $2, $1, 12, 52
 ; MIPS64R2-NEXT:    jr $ra
-; MIPS64R2-NEXT:    nop
+; MIPS64R2-NEXT:    or $2, $2, $1
 ;
 ; MIPS64R6-LABEL: positioned_low_mask_commuted:
 ; MIPS64R6:       # %bb.0:
 ; MIPS64R6-NEXT:    lui $1, 1024
-; MIPS64R6-NEXT:    move $2, $5
+; MIPS64R6-NEXT:    andi $2, $5, 4095
 ; MIPS64R6-NEXT:    daddiu $1, $1, -1
 ; MIPS64R6-NEXT:    dsll $1, $1, 38
 ; MIPS64R6-NEXT:    daddiu $1, $1, -4096
 ; MIPS64R6-NEXT:    and $1, $4, $1
-; MIPS64R6-NEXT:    dsrl $1, $1, 12
-; MIPS64R6-NEXT:    dinsm $2, $1, 12, 52
-; MIPS64R6-NEXT:    jrc $ra
+; MIPS64R6-NEXT:    jr $ra
+; MIPS64R6-NEXT:    or $2, $2, $1
 ;
 ; MIPS3-LABEL: positioned_low_mask_commuted:
 ; MIPS3:       # %bb.0:

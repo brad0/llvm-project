@@ -831,6 +831,64 @@ static SDValue performANDCombine(SDNode *N, SelectionDAG &DAG,
                      DAG.getConstant(SMSize, DL, MVT::i32));
 }
 
+// Pattern match DINS with the field already in place.
+//  $dst = or (and $src, mask0), (and $src1, mask1)
+//  where ~mask0 = (2**size - 1) << pos and mask1 has no bits set in mask0
+//  => dins $src, (srl (and $src1, mask1), pos), pos, size
+// or with a constant:
+//  $dst = or (and $src, mask0), const
+//  => dins $src, const >> pos, pos, size
+static SDValue performPositionedInsCombine(SDNode *N, SDValue Keep,
+                                           SDValue Field, SelectionDAG &DAG,
+                                           const MipsSubtarget &Subtarget) {
+  ConstantSDNode *KeepMask, *FieldMask;
+  unsigned Pos, Size;
+  if (Keep.getOpcode() != ISD::AND ||
+      !(KeepMask = dyn_cast<ConstantSDNode>(Keep.getOperand(1))) ||
+      !isShiftedMask_64(~KeepMask->getSExtValue(), Pos, Size))
+    return SDValue();
+
+  if (!((Pos + Size <= 64 && Subtarget.hasMips64r2()) || Pos + Size <= 32))
+    return SDValue();
+
+  bool IsConstCase = Field.getOpcode() != ISD::AND;
+  if (!(FieldMask = dyn_cast<ConstantSDNode>(
+            IsConstCase ? Field : Field.getOperand(1))))
+    return SDValue();
+
+  // Don't generate INS if the field has bits outside the ones cleared by the
+  // AND.
+  int64_t KeepVal = KeepMask->getSExtValue();
+  int64_t FieldVal = FieldMask->getSExtValue();
+  if (KeepVal & FieldVal)
+    return SDValue();
+
+  SDLoc DL(N);
+  EVT ValTy = N->getValueType(0);
+  SDValue Src;
+  if (IsConstCase) {
+    Src = DAG.getSignedConstant(FieldVal >> Pos, DL, ValTy);
+  } else {
+    // INS only takes the low size bits of the shifted value, so the AND is not
+    // needed when mask1 is exactly ~mask0.
+    bool ExactField = (KeepVal | FieldVal) == -1;
+    // When the AND and the SRL are both needed and mask0 takes at most one
+    // instruction to build, AND + OR is no longer than SRL + INS and doesn't
+    // need a copy, so keep it.
+    if (!ExactField && Pos != 0 &&
+        (isUInt<16>(KeepMask->getZExtValue()) || isInt<16>(KeepVal)))
+      return SDValue();
+    Src = DAG.getNode(ISD::SRL, DL, ValTy,
+                      ExactField ? Field.getOperand(0) : Field,
+                      DAG.getConstant(Pos, DL, MVT::i32));
+  }
+  return DAG.getNode(
+      MipsISD::Ins, DL, ValTy, Src, DAG.getConstant(Pos, DL, MVT::i32),
+      DAG.getConstant(ValTy.getSizeInBits() < 64 ? Size & 31 : Size, DL,
+                      MVT::i32),
+      Keep.getOperand(0));
+}
+
 static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
                                 TargetLowering::DAGCombinerInfo &DCI,
                                 const MipsSubtarget &Subtarget) {
@@ -839,7 +897,7 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
 
   SDValue FirstOperand = N->getOperand(0), SecondOperand = N->getOperand(1);
   unsigned SMPos0, SMSize0, SMPos1, SMSize1;
-  ConstantSDNode *CN, *CN1;
+  ConstantSDNode *CN;
 
   if ((FirstOperand.getOpcode() == ISD::AND &&
        SecondOperand.getOpcode() == ISD::SHL) ||
@@ -903,21 +961,16 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
                        DAG.getConstant(Size, DL, MVT::i32), Base);
   }
 
-  // See if Op's first operand matches (and $src1 , mask0).
-  if (FirstOperand.getOpcode() != ISD::AND)
-    return SDValue();
-
   // Pattern match INS.
   //  $dst = or (and $src1 , mask0), (and (shl $src, pos), mask1),
   //  where mask1 = (2**size - 1) << pos, mask0 = ~mask1
   //  => ins $dst, $src, size, pos, $src1
-  if (!(CN = dyn_cast<ConstantSDNode>(FirstOperand.getOperand(1))) ||
-      !isShiftedMask_64(~CN->getSExtValue(), SMPos0, SMSize0))
-    return SDValue();
-
-  // See if Op's second operand matches (and (shl $src, pos), mask1).
-  if (SecondOperand.getOpcode() == ISD::AND &&
+  if (FirstOperand.getOpcode() == ISD::AND &&
+      SecondOperand.getOpcode() == ISD::AND &&
       SecondOperand.getOperand(0).getOpcode() == ISD::SHL) {
+    if (!(CN = dyn_cast<ConstantSDNode>(FirstOperand.getOperand(1))) ||
+        !isShiftedMask_64(~CN->getSExtValue(), SMPos0, SMSize0))
+      return SDValue();
 
     if (!(CN = dyn_cast<ConstantSDNode>(SecondOperand.getOperand(1))) ||
         !isShiftedMask_64(CN->getZExtValue(), SMPos1, SMSize1))
@@ -945,51 +998,20 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
                        DAG.getConstant(SMPos0, DL, MVT::i32),
                        DAG.getConstant(SMSize0, DL, MVT::i32),
                        FirstOperand.getOperand(0));
-  } else {
-    // Pattern match DINS.
-    //  $dst = or (and $src, mask0), mask1
-    //  where mask0 = maskTrailingOnes<uint64_t>(SMSize0) << SMPos0
-    //  => dins $dst, $src, pos, size
-    uint64_t Mask = maskTrailingOnes<uint64_t>(SMSize0) << SMPos0;
-    if (~CN->getSExtValue() == (int64_t)Mask &&
-        ((SMSize0 + SMPos0 <= 64 && Subtarget.hasMips64r2()) ||
-         (SMSize0 + SMPos0 <= 32))) {
-      // Check if AND instruction has constant as argument
-      bool isConstCase = SecondOperand.getOpcode() != ISD::AND;
-      if (SecondOperand.getOpcode() == ISD::AND) {
-        if (!(CN1 = dyn_cast<ConstantSDNode>(SecondOperand->getOperand(1))))
-          return SDValue();
-      } else {
-        if (!(CN1 = dyn_cast<ConstantSDNode>(N->getOperand(1))))
-          return SDValue();
-      }
-      // Don't generate INS if constant OR operand doesn't fit into bits
-      // cleared by constant AND operand.
-      if (CN->getSExtValue() & CN1->getSExtValue())
-        return SDValue();
-
-      SDLoc DL(N);
-      EVT ValTy = N->getOperand(0)->getValueType(0);
-      SDValue Const1;
-      SDValue SrlX;
-      if (!isConstCase) {
-        Const1 = DAG.getConstant(SMPos0, DL, MVT::i32);
-        SrlX = DAG.getNode(ISD::SRL, DL, SecondOperand->getValueType(0),
-                           SecondOperand, Const1);
-      }
-      return DAG.getNode(
-          MipsISD::Ins, DL, N->getValueType(0),
-          isConstCase
-              ? DAG.getSignedConstant(CN1->getSExtValue() >> SMPos0, DL, ValTy)
-              : SrlX,
-          DAG.getConstant(SMPos0, DL, MVT::i32),
-          DAG.getConstant(ValTy.getSizeInBits() / 8 < 8 ? SMSize0 & 31
-                                                        : SMSize0,
-                          DL, MVT::i32),
-          FirstOperand->getOperand(0));
-    }
-    return SDValue();
   }
+
+  // Pattern match DINS with the field already in place, in either operand.
+  // Try a field in the low bits first, since it needs no shift.
+  SDValue Keep = FirstOperand, Field = SecondOperand;
+  if (FirstOperand.getOpcode() == ISD::AND &&
+      isa<ConstantSDNode>(FirstOperand.getOperand(1)) &&
+      isMask_64(FirstOperand.getConstantOperandVal(1)))
+    std::swap(Keep, Field);
+  if (SDValue Ins = performPositionedInsCombine(N, Keep, Field, DAG, Subtarget))
+    return Ins;
+  if (Field.getOpcode() == ISD::AND)
+    return performPositionedInsCombine(N, Field, Keep, DAG, Subtarget);
+  return SDValue();
 }
 
 static SDValue performMADD_MSUBCombine(SDNode *ROOTNode, SelectionDAG &CurDAG,
