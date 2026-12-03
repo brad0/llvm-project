@@ -1,8 +1,15 @@
 ; RUN: llc -mtriple=sparc -mcpu=v7 -O0 < %s | FileCheck %s
+; RUN: llc -mtriple=sparc -mattr=+soft-mul-div -O0 < %s | FileCheck %s
+; RUN: llc -mtriple=sparc -mattr=+soft-mul -O0 < %s | FileCheck %s --check-prefix=SOFT-MUL
+; RUN: llc -mtriple=sparc -mattr=+soft-div -O0 < %s | FileCheck %s --check-prefix=SOFT-DIV
 
 define i32 @test_mul32(i32 %a, i32 %b) #0 {
     ; CHECK-LABEL: test_mul32
     ; CHECK:       call .umul
+    ; SOFT-MUL-LABEL: test_mul32
+    ; SOFT-MUL:       call .umul
+    ; SOFT-DIV-LABEL: test_mul32
+    ; SOFT-DIV:       smul %
     %m = mul i32 %a, %b
     ret i32 %m
 }
@@ -24,6 +31,10 @@ define i8 @test_mul8(i8 %a, i8 %b) #0 {
 define i32 @test_sdiv32(i32 %a, i32 %b) #0 {
     ; CHECK-LABEL: test_sdiv32
     ; CHECK:       call .div
+    ; SOFT-MUL-LABEL: test_sdiv32
+    ; SOFT-MUL:       sdiv %
+    ; SOFT-DIV-LABEL: test_sdiv32
+    ; SOFT-DIV:       call .div
     %d = sdiv i32 %a, %b
     ret i32 %d
 }
@@ -45,6 +56,10 @@ define i8 @test_sdiv8(i8 %a, i8 %b) #0 {
 define i32 @test_udiv32(i32 %a, i32 %b) #0 {
     ; CHECK-LABEL: test_udiv32
     ; CHECK:       call .udiv
+    ; SOFT-MUL-LABEL: test_udiv32
+    ; SOFT-MUL:       udiv %
+    ; SOFT-DIV-LABEL: test_udiv32
+    ; SOFT-DIV:       call .udiv
     %d = udiv i32 %a, %b
     ret i32 %d
 }
