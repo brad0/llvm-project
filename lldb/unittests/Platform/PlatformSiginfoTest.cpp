@@ -15,6 +15,7 @@
 #include "Plugins/Platform/FreeBSD/PlatformFreeBSD.h"
 #include "Plugins/Platform/Linux/PlatformLinux.h"
 #include "Plugins/Platform/NetBSD/PlatformNetBSD.h"
+#include "Plugins/Platform/OpenBSD/PlatformOpenBSD.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 
 #include "TestingSupport/SubsystemRAII.h"
@@ -40,9 +41,11 @@ public:
     platform_freebsd::PlatformFreeBSD::Initialize();
     platform_linux::PlatformLinux::Initialize();
     platform_netbsd::PlatformNetBSD::Initialize();
+    platform_openbsd::PlatformOpenBSD::Initialize();
   }
 
   void TearDown() override {
+    platform_openbsd::PlatformOpenBSD::Terminate();
     platform_netbsd::PlatformNetBSD::Terminate();
     platform_linux::PlatformLinux::Terminate();
     platform_freebsd::PlatformFreeBSD::Terminate();
@@ -94,6 +97,10 @@ public:
     case llvm::Triple::NetBSD:
       platform_sp =
           platform_netbsd::PlatformNetBSD::CreateInstance(true, &arch);
+      break;
+    case llvm::Triple::OpenBSD:
+      platform_sp =
+          platform_openbsd::PlatformOpenBSD::CreateInstance(true, &arch);
       break;
     default:
       llvm_unreachable("unknown ostype in triple");
@@ -308,5 +315,79 @@ TEST_F(PlatformSiginfoTest, TestNetBSD_32bit) {
             {"_info._reason._ptrace_state._option._pe_other_pid", 16, 4},
             {"_info._reason._ptrace_state._option._pe_lwp", 16, 4},
         });
+  }
+}
+
+TEST_F(PlatformSiginfoTest, TestOpenBSD_64bit) {
+  for (std::string arch : {"x86_64", "aarch64", "powerpc64", "riscv64"}) {
+    SCOPED_TRACE(arch);
+    InitializeSiginfo(arch + "-unknown-openbsd");
+    ASSERT_TRUE(siginfo_type);
+
+    ExpectFields(siginfo_type, {
+                                   {"si_signo", 0, 4},
+                                   {"si_code", 4, 4},
+                                   {"si_errno", 8, 4},
+                                   {"_data", 16, 120},
+                                   {"_data._pad", 16, 116},
+                                   {"_data._proc._pid", 16, 4},
+                                   {"_data._proc._uid", 20, 4},
+                                   {"_data._proc._pdata._kill._value", 24, 8},
+                                   {"_data._proc._pdata._cld._utime", 24, 8},
+                                   {"_data._proc._pdata._cld._stime", 32, 8},
+                                   {"_data._proc._pdata._cld._status", 40, 4},
+                                   {"_data._fault._addr", 16, 8},
+                                   {"_data._fault._trapno", 24, 4},
+                               });
+  }
+}
+
+TEST_F(PlatformSiginfoTest, TestOpenBSD_32bit) {
+  for (std::string arch : {"i386"}) {
+    SCOPED_TRACE(arch);
+    InitializeSiginfo(arch + "-unknown-openbsd");
+    ASSERT_TRUE(siginfo_type);
+
+    ExpectFields(siginfo_type, {
+                                   {"si_signo", 0, 4},
+                                   {"si_code", 4, 4},
+                                   {"si_errno", 8, 4},
+                                   {"_data", 12, 116},
+                                   {"_data._pad", 12, 116},
+                                   {"_data._proc._pid", 12, 4},
+                                   {"_data._proc._uid", 16, 4},
+                                   {"_data._proc._pdata._kill._value", 20, 4},
+                                   {"_data._proc._pdata._cld._utime", 20, 8},
+                                   {"_data._proc._pdata._cld._stime", 28, 8},
+                                   {"_data._proc._pdata._cld._status", 36, 4},
+                                   {"_data._fault._addr", 12, 4},
+                                   {"_data._fault._trapno", 16, 4},
+                               });
+  }
+}
+
+// Unlike on i386, 64-bit integers are 8-byte aligned on arm and powerpc, so
+// _data and _pdata start at an 8-byte boundary.
+TEST_F(PlatformSiginfoTest, TestOpenBSD_32bit_Aligned) {
+  for (std::string arch : {"armv7", "powerpc"}) {
+    SCOPED_TRACE(arch);
+    InitializeSiginfo(arch + "-unknown-openbsd");
+    ASSERT_TRUE(siginfo_type);
+
+    ExpectFields(siginfo_type, {
+                                   {"si_signo", 0, 4},
+                                   {"si_code", 4, 4},
+                                   {"si_errno", 8, 4},
+                                   {"_data", 16, 120},
+                                   {"_data._pad", 16, 116},
+                                   {"_data._proc._pid", 16, 4},
+                                   {"_data._proc._uid", 20, 4},
+                                   {"_data._proc._pdata._kill._value", 24, 4},
+                                   {"_data._proc._pdata._cld._utime", 24, 8},
+                                   {"_data._proc._pdata._cld._stime", 32, 8},
+                                   {"_data._proc._pdata._cld._status", 40, 4},
+                                   {"_data._fault._addr", 16, 4},
+                                   {"_data._fault._trapno", 20, 4},
+                               });
   }
 }
