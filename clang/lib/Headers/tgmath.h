@@ -1217,17 +1217,11 @@ static long double
 
 // carg
 
-static float
-    _TG_ATTRS
-    __tg_carg(float __x) {return atan2f(0.F, __x);}
+static float _TG_ATTRS __tg_carg(float __x) { return cargf(__x); }
 
-static double
-    _TG_ATTRS
-    __tg_carg(double __x) {return atan2(0., __x);}
+static double _TG_ATTRS __tg_carg(double __x) { return carg(__x); }
 
-static long double
-    _TG_ATTRS
-    __tg_carg(long double __x) {return atan2l(0.L, __x);}
+static long double _TG_ATTRS __tg_carg(long double __x) { return cargl(__x); }
 
 static float
     _TG_ATTRS
@@ -1246,17 +1240,11 @@ static long double
 
 // cimag
 
-static float
-    _TG_ATTRS
-    __tg_cimag(float __x) {return 0;}
+static float _TG_ATTRS __tg_cimag(float __x) { return cimagf(__x); }
 
-static double
-    _TG_ATTRS
-    __tg_cimag(double __x) {return 0;}
+static double _TG_ATTRS __tg_cimag(double __x) { return cimag(__x); }
 
-static long double
-    _TG_ATTRS
-    __tg_cimag(long double __x) {return 0;}
+static long double _TG_ATTRS __tg_cimag(long double __x) { return cimagl(__x); }
 
 static float
     _TG_ATTRS
@@ -1329,17 +1317,11 @@ static long double _Complex
 
 // creal
 
-static float
-    _TG_ATTRS
-    __tg_creal(float __x) {return __x;}
+static float _TG_ATTRS __tg_creal(float __x) { return crealf(__x); }
 
-static double
-    _TG_ATTRS
-    __tg_creal(double __x) {return __x;}
+static double _TG_ATTRS __tg_creal(double __x) { return creal(__x); }
 
-static long double
-    _TG_ATTRS
-    __tg_creal(long double __x) {return __x;}
+static long double _TG_ATTRS __tg_creal(long double __x) { return creall(__x); }
 
 static float
     _TG_ATTRS
