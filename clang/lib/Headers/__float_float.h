@@ -171,6 +171,112 @@
 #  define FLT16_EPSILON     __FLT16_EPSILON__
 #  define FLT16_MIN         __FLT16_MIN__
 #  define FLT16_TRUE_MIN    __FLT16_TRUE_MIN__
+
+/* C23 Annex H: _Float32, _Float64, _Float128, _Float32x and _Float64x.
+ * Clang does not have these types, but the C library can make them typedefs
+ * of float, double, long double or __float128, which have these formats. */
+#  if __FLT_MANT_DIG__ == 24 && __FLT_MAX_EXP__ == 128
+#    define FLT32_MANT_DIG     __FLT_MANT_DIG__
+#    define FLT32_DECIMAL_DIG  __FLT_DECIMAL_DIG__
+#    define FLT32_DIG          __FLT_DIG__
+#    define FLT32_MIN_EXP      __FLT_MIN_EXP__
+#    define FLT32_MIN_10_EXP   __FLT_MIN_10_EXP__
+#    define FLT32_MAX_EXP      __FLT_MAX_EXP__
+#    define FLT32_MAX_10_EXP   __FLT_MAX_10_EXP__
+#    define FLT32_MAX          __FLT_MAX__
+#    define FLT32_EPSILON      __FLT_EPSILON__
+#    define FLT32_MIN          __FLT_MIN__
+#    define FLT32_TRUE_MIN     __FLT_DENORM_MIN__
+#  endif
+
+#  if __DBL_MANT_DIG__ == 53 && __DBL_MAX_EXP__ == 1024
+#    define FLT64_MANT_DIG     __DBL_MANT_DIG__
+#    define FLT64_DECIMAL_DIG  __DBL_DECIMAL_DIG__
+#    define FLT64_DIG          __DBL_DIG__
+#    define FLT64_MIN_EXP      __DBL_MIN_EXP__
+#    define FLT64_MIN_10_EXP   __DBL_MIN_10_EXP__
+#    define FLT64_MAX_EXP      __DBL_MAX_EXP__
+#    define FLT64_MAX_10_EXP   __DBL_MAX_10_EXP__
+#    define FLT64_MAX          __DBL_MAX__
+#    define FLT64_EPSILON      __DBL_EPSILON__
+#    define FLT64_MIN          __DBL_MIN__
+#    define FLT64_TRUE_MIN     __DBL_DENORM_MIN__
+#    define FLT32X_MANT_DIG    __DBL_MANT_DIG__
+#    define FLT32X_DECIMAL_DIG __DBL_DECIMAL_DIG__
+#    define FLT32X_DIG         __DBL_DIG__
+#    define FLT32X_MIN_EXP     __DBL_MIN_EXP__
+#    define FLT32X_MIN_10_EXP  __DBL_MIN_10_EXP__
+#    define FLT32X_MAX_EXP     __DBL_MAX_EXP__
+#    define FLT32X_MAX_10_EXP  __DBL_MAX_10_EXP__
+#    define FLT32X_MAX         __DBL_MAX__
+#    define FLT32X_EPSILON     __DBL_EPSILON__
+#    define FLT32X_MIN         __DBL_MIN__
+#    define FLT32X_TRUE_MIN    __DBL_DENORM_MIN__
+#  elif __LDBL_MANT_DIG__ == 53 && __LDBL_MAX_EXP__ == 1024
+#    define FLT64_MANT_DIG     __LDBL_MANT_DIG__
+#    define FLT64_DECIMAL_DIG  __LDBL_DECIMAL_DIG__
+#    define FLT64_DIG          __LDBL_DIG__
+#    define FLT64_MIN_EXP      __LDBL_MIN_EXP__
+#    define FLT64_MIN_10_EXP   __LDBL_MIN_10_EXP__
+#    define FLT64_MAX_EXP      __LDBL_MAX_EXP__
+#    define FLT64_MAX_10_EXP   __LDBL_MAX_10_EXP__
+#    define FLT64_MAX          __LDBL_MAX__
+#    define FLT64_EPSILON      __LDBL_EPSILON__
+#    define FLT64_MIN          __LDBL_MIN__
+#    define FLT64_TRUE_MIN     __LDBL_DENORM_MIN__
+#  endif
+
+#  if __LDBL_MANT_DIG__ == 113 && __LDBL_MAX_EXP__ == 16384
+#    define FLT128_MANT_DIG    __LDBL_MANT_DIG__
+#    define FLT128_DECIMAL_DIG __LDBL_DECIMAL_DIG__
+#    define FLT128_DIG         __LDBL_DIG__
+#    define FLT128_MIN_EXP     __LDBL_MIN_EXP__
+#    define FLT128_MIN_10_EXP  __LDBL_MIN_10_EXP__
+#    define FLT128_MAX_EXP     __LDBL_MAX_EXP__
+#    define FLT128_MAX_10_EXP  __LDBL_MAX_10_EXP__
+#    define FLT128_MAX         __LDBL_MAX__
+#    define FLT128_EPSILON     __LDBL_EPSILON__
+#    define FLT128_MIN         __LDBL_MIN__
+#    define FLT128_TRUE_MIN    __LDBL_DENORM_MIN__
+#  elif defined(__FLOAT128__)
+#    define FLT128_MANT_DIG    113
+#    define FLT128_DECIMAL_DIG 36
+#    define FLT128_DIG         33
+#    define FLT128_MIN_EXP     (-16381)
+#    define FLT128_MIN_10_EXP  (-4931)
+#    define FLT128_MAX_EXP     16384
+#    define FLT128_MAX_10_EXP  4932
+#    define FLT128_MAX         1.18973149535723176508575932662800702e+4932Q
+#    define FLT128_EPSILON     1.92592994438723585305597794258492732e-34Q
+#    define FLT128_MIN         3.36210314311209350626267781732175260e-4932Q
+#    define FLT128_TRUE_MIN    6.47517511943802511092443895822764655e-4966Q
+#  endif
+
+#  if __LDBL_MANT_DIG__ >= 64 && __LDBL_MAX_EXP__ >= 16384
+#    define FLT64X_MANT_DIG    __LDBL_MANT_DIG__
+#    define FLT64X_DECIMAL_DIG __LDBL_DECIMAL_DIG__
+#    define FLT64X_DIG         __LDBL_DIG__
+#    define FLT64X_MIN_EXP     __LDBL_MIN_EXP__
+#    define FLT64X_MIN_10_EXP  __LDBL_MIN_10_EXP__
+#    define FLT64X_MAX_EXP     __LDBL_MAX_EXP__
+#    define FLT64X_MAX_10_EXP  __LDBL_MAX_10_EXP__
+#    define FLT64X_MAX         __LDBL_MAX__
+#    define FLT64X_EPSILON     __LDBL_EPSILON__
+#    define FLT64X_MIN         __LDBL_MIN__
+#    define FLT64X_TRUE_MIN    __LDBL_DENORM_MIN__
+#  elif defined(FLT128_MANT_DIG)
+#    define FLT64X_MANT_DIG    FLT128_MANT_DIG
+#    define FLT64X_DECIMAL_DIG FLT128_DECIMAL_DIG
+#    define FLT64X_DIG         FLT128_DIG
+#    define FLT64X_MIN_EXP     FLT128_MIN_EXP
+#    define FLT64X_MIN_10_EXP  FLT128_MIN_10_EXP
+#    define FLT64X_MAX_EXP     FLT128_MAX_EXP
+#    define FLT64X_MAX_10_EXP  FLT128_MAX_10_EXP
+#    define FLT64X_MAX         FLT128_MAX
+#    define FLT64X_EPSILON     FLT128_EPSILON
+#    define FLT64X_MIN         FLT128_MIN
+#    define FLT64X_TRUE_MIN    FLT128_TRUE_MIN
+#  endif
 #endif /* __STDC_WANT_IEC_60559_TYPES_EXT__ */
 
 #endif /* __CLANG_FLOAT_FLOAT_H */
