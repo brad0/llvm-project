@@ -1126,6 +1126,26 @@ the opposite of inlining. It can help to reduce code size.
   }];
 }
 
+def NoCloneDocs : Documentation {
+  let Category = DocCatFunction;
+  let Content = [{
+This function attribute prevents the annotated function from being specialized
+for the arguments it is called with. Interprocedural optimizations do not
+create copies of the function specialized for particular arguments, do not
+propagate argument values from its call sites into it, and do not rewrite its
+signature. This is compatible with GCC's `noclone` attribute.
+
+This attribute does not prevent inlining. Use it together with `noinline` to
+keep calls to the function as calls with their original arguments:
+
+```c
+__attribute__((noinline, noclone)) static int f(int x) {
+  return x + 1;
+}
+```
+  }];
+}
+
 def MustTailDocs : Documentation {
   let Category = DocCatStmt;
   let Content = [{

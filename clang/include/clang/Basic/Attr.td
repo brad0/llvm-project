@@ -2460,6 +2460,13 @@ def NoOutline : DeclOrStmtAttr {
   let SimpleHandler = true;
 }
 
+def NoClone : InheritableAttr {
+  let Spellings = [GCC<"noclone">];
+  let Subjects = SubjectList<[Function]>;
+  let Documentation = [NoCloneDocs];
+  let SimpleHandler = 1;
+}
+
 def NoMips16 : InheritableAttr, TargetSpecificAttr<TargetMips32> {
   let Spellings = [GCC<"nomips16">];
   let Subjects = SubjectList<[Function], ErrorDiag>;

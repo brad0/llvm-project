@@ -571,6 +571,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `s->dst.len`, and is reported as `dst->Scratch::lock` when no enclosing
   object is reachable.
 
+- Added support for GCC's `noclone` function attribute. It keeps the function
+  from being specialized for the arguments it is called with, and is lowered to
+  the new LLVM IR `noclone` function attribute. (#GH22685)
+
 ### Improvements to Clang's diagnostics
 
 - Errors for invalid element types during instantiation of an `ext_vector_type`

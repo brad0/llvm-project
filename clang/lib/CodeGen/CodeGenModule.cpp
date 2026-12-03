@@ -3380,6 +3380,10 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(const Decl *D,
   if (CodeGenOpts.DisableOutlining || D->hasAttr<NoOutlineAttr>())
     B.addAttribute(llvm::Attribute::NoOutline);
 
+  // Add `noclone` if the function must not be specialized for its arguments.
+  if (D->hasAttr<NoCloneAttr>())
+    B.addAttribute(llvm::Attribute::NoClone);
+
   // An inline function or template instantiation defined in the main source
   // file is (ignoring unusual setups like #include-ing a .cpp file) not
   // referenced or emitted by any other translation unit.
