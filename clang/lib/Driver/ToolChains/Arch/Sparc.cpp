@@ -111,7 +111,7 @@ const char *sparc::getSparcAsmModeForCPU(StringRef Name, const ArgList &Args,
     return "-Aleon";
   if (Has("v8plus"))
     return "-Av8plus";
-  if (Has("soft-mul-div"))
+  if (!Has("v8"))
     return "-Av7";
   return "-Av8";
 }
