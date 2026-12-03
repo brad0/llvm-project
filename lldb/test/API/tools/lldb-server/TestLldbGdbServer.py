@@ -1000,7 +1000,7 @@ class LldbGdbServerTestCase(
             self.assertEqual(read_value, expected_reg_values[thread_index])
             thread_index += 1
 
-    @skipUnlessPlatform(oslist=["freebsd", "linux"])
+    @skipUnlessPlatform(oslist=["freebsd", "linux", "openbsd"])
     @add_test_categories(["llgs"])
     def test_qXfer_siginfo_read(self):
         self.build()
@@ -1079,6 +1079,11 @@ class LldbGdbServerTestCase(
             format_str = "iiiiiiP"
         elif process_info["ostype"].startswith("netbsd"):
             # _signo, _code, _errno, [pad], _reason._fault._addr
+            format_str = "iii{}P".format(pad)
+            errno_idx = 2
+            code_idx = 1
+        elif process_info["ostype"].startswith("openbsd"):
+            # si_signo, si_code, si_errno, [pad], _data._fault._addr
             format_str = "iii{}P".format(pad)
             errno_idx = 2
             code_idx = 1

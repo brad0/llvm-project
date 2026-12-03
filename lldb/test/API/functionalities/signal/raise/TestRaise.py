@@ -21,6 +21,7 @@ class RaiseTestCase(TestBase):
         # scenario: https://llvm.org/bugs/show_bug.cgi?id=23574
 
     @requireNotDarwin("darwin does not support real time signals")
+    @skipIf(oslist=["openbsd"])  # OpenBSD does not have real time signals
     @skipIfTargetAndroid()
     def test_sigsigrtmin(self):
         self.build()

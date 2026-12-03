@@ -35,6 +35,9 @@ public:
 
   NativeRegisterContext &GetRegisterContext() override;
 
+  llvm::Expected<std::unique_ptr<llvm::MemoryBuffer>>
+  GetSiginfo() const override;
+
   // OpenBSD does not expose hardware debug registers to userland
   // so these functions will just return a Status error.
   Status SetHardwareBreakpoint(lldb::addr_t addr, size_t size) override;
@@ -49,7 +52,7 @@ public:
 private:
   // Interface for friend classes
 
-  void SetStoppedBySignal(uint32_t signo);
+  void SetStoppedBySignal(uint32_t signo, const siginfo_t *info = nullptr);
   void SetStoppedByBreakpoint();
   void SetStoppedByTrace();
   void SetStoppedByExec();

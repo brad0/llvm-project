@@ -173,3 +173,94 @@ MmapArgList PlatformOpenBSD::GetMmapArgumentList(const ArchSpec &arch,
   MmapArgList args({addr, length, prot, flags_platform, fd, offset});
   return args;
 }
+
+CompilerType PlatformOpenBSD::GetSiginfoType(const llvm::Triple &triple) {
+  {
+    std::lock_guard<std::mutex> guard(m_mutex);
+    if (!m_type_system)
+      m_type_system = std::make_shared<TypeSystemClang>("siginfo", triple);
+  }
+  TypeSystemClang *ast = m_type_system.get();
+
+  // generic types
+  CompilerType int_type = ast->GetBasicType(eBasicTypeInt);
+  CompilerType uint_type = ast->GetBasicType(eBasicTypeUnsignedInt);
+  CompilerType long_long_type = ast->GetBasicType(eBasicTypeLongLong);
+  CompilerType voidp_type = ast->GetBasicType(eBasicTypeVoid).GetPointerType();
+
+  // platform-specific types
+  CompilerType &pid_type = int_type;
+  CompilerType &uid_type = uint_type;
+  CompilerType &clock_type = long_long_type;
+
+  CompilerType sigval_type = ast->CreateRecordType(
+      nullptr, OptionalClangModuleID(), "__lldb_sigval_t",
+      llvm::to_underlying(clang::TagTypeKind::Union), lldb::eLanguageTypeC);
+  ast->StartTagDeclarationDefinition(sigval_type);
+  ast->AddFieldToRecordType(sigval_type, "sival_int", int_type, 0);
+  ast->AddFieldToRecordType(sigval_type, "sival_ptr", voidp_type, 0);
+  ast->CompleteTagDeclarationDefinition(sigval_type);
+
+  // siginfo_t
+  CompilerType siginfo_type = ast->CreateRecordType(
+      nullptr, OptionalClangModuleID(), "__lldb_siginfo_t",
+      llvm::to_underlying(clang::TagTypeKind::Struct), lldb::eLanguageTypeC);
+  ast->StartTagDeclarationDefinition(siginfo_type);
+  ast->AddFieldToRecordType(siginfo_type, "si_signo", int_type, 0);
+  ast->AddFieldToRecordType(siginfo_type, "si_code", int_type, 0);
+  ast->AddFieldToRecordType(siginfo_type, "si_errno", int_type, 0);
+
+  // union holding the data of kill(2) and SIGCHLD signals
+  CompilerType pdata_type = ast->CreateRecordType(
+      nullptr, OptionalClangModuleID(), "",
+      llvm::to_underlying(clang::TagTypeKind::Union), lldb::eLanguageTypeC);
+  ast->StartTagDeclarationDefinition(pdata_type);
+  ast->AddFieldToRecordType(pdata_type, "_kill",
+                            ast->CreateStructForIdentifier(
+                                llvm::StringRef(), {{"_value", sigval_type}}),
+                            0);
+  ast->AddFieldToRecordType(
+      pdata_type, "_cld",
+      ast->CreateStructForIdentifier(llvm::StringRef(),
+                                     {
+                                         {"_utime", clock_type},
+                                         {"_stime", clock_type},
+                                         {"_status", int_type},
+                                     }),
+      0);
+  ast->CompleteTagDeclarationDefinition(pdata_type);
+
+  // union used to hold the signal data
+  CompilerType union_type = ast->CreateRecordType(
+      nullptr, OptionalClangModuleID(), "",
+      llvm::to_underlying(clang::TagTypeKind::Union), lldb::eLanguageTypeC);
+  ast->StartTagDeclarationDefinition(union_type);
+
+  // SI_PAD is (SI_MAXSZ / sizeof(int)) - 3, with SI_MAXSZ being 128.
+  ast->AddFieldToRecordType(union_type, "_pad", int_type.GetArrayType(29), 0);
+
+  ast->AddFieldToRecordType(
+      union_type, "_proc",
+      ast->CreateStructForIdentifier(llvm::StringRef(),
+                                     {
+                                         {"_pid", pid_type},
+                                         {"_uid", uid_type},
+                                         {"_pdata", pdata_type},
+                                     }),
+      0);
+
+  ast->AddFieldToRecordType(
+      union_type, "_fault",
+      ast->CreateStructForIdentifier(llvm::StringRef(),
+                                     {
+                                         {"_addr", voidp_type},
+                                         {"_trapno", int_type},
+                                     }),
+      0);
+
+  ast->CompleteTagDeclarationDefinition(union_type);
+  ast->AddFieldToRecordType(siginfo_type, "_data", union_type, 0);
+
+  ast->CompleteTagDeclarationDefinition(siginfo_type);
+  return siginfo_type;
+}
