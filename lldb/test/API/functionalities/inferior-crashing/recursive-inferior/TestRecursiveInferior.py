@@ -66,7 +66,7 @@ class CrashingRecursiveInferiorTestCase(TestBase):
         # The exact stop reason depends on the platform
         if self.platformIsDarwin():
             stop_reason = "stop reason = EXC_BAD_ACCESS"
-        elif self.getPlatform() == "linux" or self.getPlatform() == "freebsd":
+        elif self.getPlatform() in ["linux", "freebsd", "openbsd"]:
             stop_reason = "stop reason = signal SIGSEGV"
         else:
             stop_reason = "stop reason = invalid address"

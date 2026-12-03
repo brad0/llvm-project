@@ -90,6 +90,11 @@ public:
   static Status PtraceWrapper(int req, lldb::pid_t pid, void *addr = nullptr,
                               int data = 0, int *result = nullptr);
 
+  // Reads the siginfo of the signal that stopped process pid, and the thread
+  // that received it.
+  static Status GetStopSiginfo(lldb::pid_t pid, siginfo_t &info,
+                               lldb::tid_t &tid);
+
 protected:
   llvm::Expected<llvm::ArrayRef<uint8_t>>
   GetSoftwareBreakpointTrapOpcode(size_t size_hint) override;
@@ -119,6 +124,7 @@ private:
   void MonitorExited(lldb::pid_t pid, WaitStatus status);
   void MonitorSIGTRAP(lldb::pid_t pid);
   void MonitorSignal(lldb::pid_t pid, int signal);
+  void MonitorExec();
   void MonitorFork(::pid_t child_pid, NativeThreadOpenBSD &parent_thread);
   bool IsSoftwareStepComplete(NativeThreadOpenBSD &thread);
   void RemoveStepBreakpoints();

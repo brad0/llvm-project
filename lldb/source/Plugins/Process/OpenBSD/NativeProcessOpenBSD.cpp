@@ -167,6 +167,9 @@ NativeProcessOpenBSD::Manager::GetSupportedExtensions() const {
       Extension::pass_signals | Extension::auxv | Extension::libraries_svr4;
   // OpenBSD reports fork() but not vfork().
   supported |= Extension::multiprocess | Extension::fork;
+#ifdef PT_GET_SIGINFO
+  supported |= Extension::siginfo_read;
+#endif
   return supported;
 }
 
@@ -224,10 +227,6 @@ void NativeProcessOpenBSD::MonitorExited(lldb::pid_t pid, WaitStatus status) {
 }
 
 void NativeProcessOpenBSD::MonitorSIGTRAP(lldb::pid_t pid) {
-  // OpenBSD reports a plain SIGTRAP for both a completed PT_STEP and a
-  // software breakpoint, so use what the last resume requested to tell them
-  // apart: it is a step only if the thread that trapped is the one that was
-  // being stepped.
   m_trapped_tid = GetTrappedThreadID();
 
   if (::pid_t child_pid = GetForkedChildPID()) {
@@ -240,6 +239,28 @@ void NativeProcessOpenBSD::MonitorSIGTRAP(lldb::pid_t pid) {
              "fork reported by pid {0} without a trapped thread", GetID());
   }
 
+  // The stop after execve(2) has a code of its own, and a SIGTRAP sent with
+  // kill(2) or raise(3) is not a trap but a signal like any other.
+  siginfo_t info;
+  lldb::tid_t info_tid;
+  if (GetStopSiginfo(GetID(), info, info_tid).Success()) {
+    switch (info.si_code) {
+    case TRAP_BRKPT:
+    case TRAP_TRACE:
+      break;
+#ifdef TRAP_EXEC
+    case TRAP_EXEC:
+      return MonitorExec();
+#endif
+    default:
+      return MonitorSignal(pid, SIGTRAP);
+    }
+  }
+
+  // amd64 reports TRAP_BRKPT for both a completed PT_STEP and a software
+  // breakpoint, so use what the last resume requested to tell them apart: it
+  // is a step only if the thread that trapped is the one that was being
+  // stepped.
   bool stepped =
       m_step_tid != LLDB_INVALID_THREAD_ID && m_step_tid == m_trapped_tid;
   m_step_tid = LLDB_INVALID_THREAD_ID;
@@ -283,16 +304,52 @@ void NativeProcessOpenBSD::MonitorSignal(lldb::pid_t pid, int signal) {
   m_step_tid = LLDB_INVALID_THREAD_ID;
   RemoveStepBreakpoints();
 
+  siginfo_t info;
+  lldb::tid_t info_tid;
+  bool have_info = GetStopSiginfo(GetID(), info, info_tid).Success() &&
+                   info.si_signo == signal && info_tid == m_trapped_tid;
+
   for (const auto &thread : m_threads) {
     auto &t = static_cast<NativeThreadOpenBSD &>(*thread);
     if (t.GetID() == m_trapped_tid)
-      t.SetStoppedBySignal(signal);
+      t.SetStoppedBySignal(signal, have_info ? &info : nullptr);
     else
       t.SetStoppedWithNoReason();
   }
 
   if (m_trapped_tid != LLDB_INVALID_THREAD_ID)
     SetCurrentThreadID(m_trapped_tid);
+  SetState(StateType::eStateStopped, true);
+}
+
+void NativeProcessOpenBSD::MonitorExec() {
+  Log *log = GetLog(POSIXLog::Process);
+  LLDB_LOG(log, "pid {0} called execve", GetID());
+
+  // The new program has none of the breakpoints that were set, so forget the
+  // ones used for stepping instead of removing them.
+  m_step_tid = LLDB_INVALID_THREAD_ID;
+  m_step_breakpoints.clear();
+  m_threads_stepping_with_breakpoint.clear();
+
+  // Only the thread that called execve(2) is left. Start over with new
+  // threads, as the old ones describe the old program.
+  m_threads.clear();
+  Status error = RefreshThreads();
+  if (error.Fail() || m_threads.empty()) {
+    LLDB_LOG(log, "failed to refresh threads after execve for pid {0}: {1}",
+             GetID(), error);
+    SetState(StateType::eStateInvalid);
+    return;
+  }
+
+  // Let our delegate know we have just exec'd.
+  NotifyDidExec();
+
+  for (const auto &thread : m_threads)
+    static_cast<NativeThreadOpenBSD &>(*thread).SetStoppedByExec();
+  m_trapped_tid = GetTrappedThreadID();
+  SetCurrentThreadID(m_trapped_tid);
   SetState(StateType::eStateStopped, true);
 }
 
@@ -318,6 +375,22 @@ Status NativeProcessOpenBSD::PtraceWrapper(int req, lldb::pid_t pid, void *addr,
     LLDB_LOG(log, "ptrace() failed: {0}", error);
 
   return error;
+}
+
+Status NativeProcessOpenBSD::GetStopSiginfo(lldb::pid_t pid, siginfo_t &info,
+                                            lldb::tid_t &tid) {
+#ifdef PT_GET_SIGINFO
+  ptrace_siginfo_t psi;
+  Status error = PtraceWrapper(PT_GET_SIGINFO, pid, &psi, sizeof(psi));
+  if (error.Fail())
+    return error;
+
+  info = psi.psi_siginfo;
+  tid = psi.psi_tid;
+  return Status();
+#else
+  return Status::FromErrorString("PT_GET_SIGINFO is not supported");
+#endif
 }
 
 Status NativeProcessOpenBSD::Resume(const ResumeActionList &resume_actions) {
