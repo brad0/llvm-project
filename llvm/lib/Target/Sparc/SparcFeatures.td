@@ -42,9 +42,19 @@
 // Rather confusingly, Solaris calls the 64-bit triple "sparcv9".
 // LLVM accepts both sparc64- and sparcv9- forms for 64-bit triples.
 
+def FeatureSoftMul
+  : SubtargetFeature<"soft-mul", "UseSoftMul", "true",
+                     "Use software emulation for integer multiply">;
+def FeatureSoftDiv
+  : SubtargetFeature<"soft-div", "UseSoftDiv", "true",
+                     "Use software emulation for integer divide">;
 def FeatureSoftMulDiv
   : SubtargetFeature<"soft-mul-div", "UseSoftMulDiv", "true",
-                     "Use software emulation for integer multiply and divide">;
+                     "Use software emulation for integer multiply and divide",
+                     [FeatureSoftMul, FeatureSoftDiv]>;
+def FeatureMul
+  : SubtargetFeature<"mul", "HasMul", "true",
+                     "Enable the integer multiply instructions of V8 on V7">;
 
 def FeatureNoFSMULD
   : SubtargetFeature<"no-fsmuld", "HasNoFSMULD", "true",
