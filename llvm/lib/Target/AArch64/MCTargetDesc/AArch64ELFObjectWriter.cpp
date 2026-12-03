@@ -97,6 +97,7 @@ unsigned AArch64ELFObjectWriter::getRelocType(const MCFixup &Fixup,
   case AArch64::S_TPREL:
   case AArch64::S_TLSDESC:
   case AArch64::S_TLSDESC_AUTH:
+  case AArch64::S_TLSGD:
     if (auto *SA = const_cast<MCSymbol *>(Target.getAddSym()))
       static_cast<MCSymbolELF *>(SA)->setType(ELF::STT_TLS);
     break;
@@ -178,6 +179,8 @@ unsigned AArch64ELFObjectWriter::getRelocType(const MCFixup &Fixup,
         return R_CLS(TLSIE_ADR_GOTTPREL_PAGE21);
       if (SymLoc == AArch64::S_TLSDESC && !IsNC)
         return R_CLS(TLSDESC_ADR_PAGE21);
+      if (SymLoc == AArch64::S_TLSGD && !IsNC)
+        return R_CLS(TLSGD_ADR_PAGE21);
       if (SymLoc == AArch64::S_TLSDESC_AUTH && !IsNC) {
         if (IsILP32) {
           reportError(Fixup.getLoc(),
@@ -270,6 +273,8 @@ unsigned AArch64ELFObjectWriter::getRelocType(const MCFixup &Fixup,
         return R_CLS(TLSLE_ADD_TPREL_LO12);
       if (RefKind == AArch64::S_TLSDESC_LO12)
         return R_CLS(TLSDESC_ADD_LO12);
+      if (RefKind == AArch64::S_TLSGD_LO12)
+        return R_CLS(TLSGD_ADD_LO12_NC);
       if (RefKind == AArch64::S_TLSDESC_AUTH_LO12) {
         if (IsILP32) {
           reportError(Fixup.getLoc(),

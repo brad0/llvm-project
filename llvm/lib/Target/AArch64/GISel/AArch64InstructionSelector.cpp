@@ -3775,6 +3775,20 @@ bool AArch64InstructionSelector::selectTLSGlobalValueELF(
            !Attrs.hasStreamingCompatibleInterface() &&
            "unsupported SME features reached GlobalISel TLS lowering");
 #endif
+    if (AArch64::useELFTLSGD(TM, FuncInfo->hasELFSignedGOT())) {
+      // The traditional sequence calls __tls_get_addr, which returns the
+      // address of the variable itself.
+      assert(TLSModel::GeneralDynamic == Model);
+      MIB.buildInstr(AArch64::TLSGD_CALLSEQ, {}, {})
+          .addGlobalAddress(GV, 0, AArch64II::MO_TLS)
+          .addRegMask(TRI.getCallPreservedMask(*MF, CallingConv::C));
+      MIB.buildCopy(I.getOperand(0).getReg(), Register(AArch64::X0));
+      RBI.constrainGenericRegister(I.getOperand(0).getReg(),
+                                   AArch64::GPR64RegClass, MRI);
+      I.eraseFromParent();
+      return true;
+    }
+
     unsigned Opcode = FuncInfo->hasELFSignedGOT()
                           ? AArch64::TLSDESC_AUTH_CALLSEQ
                           : AArch64::TLSDESC_CALLSEQ;

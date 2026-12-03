@@ -7,6 +7,12 @@
 ; RUN: llc -mtriple=aarch64-unknown-linux-gnu -mattr=+pauth -relocation-model=pic \
 ; RUN:   -global-isel=1 -filetype=obj < %s | llvm-readelf -r -s - | FileCheck --check-prefix=CHECK-OBJ %s
 
+;; Signed GOT only supports TLS descriptors, even with -enable-tlsdesc=0.
+; RUN: llc -mtriple=aarch64-unknown-linux-gnu -mattr=+pauth -relocation-model=pic \
+; RUN:   -enable-tlsdesc=0 -verify-machineinstrs < %s | FileCheck %s
+; RUN: llc -mtriple=aarch64-unknown-linux-gnu -mattr=+pauth -relocation-model=pic \
+; RUN:   -enable-tlsdesc=0 -global-isel=1 -verify-machineinstrs < %s 2>&1 | FileCheck %s
+
 @general_dynamic_var = external thread_local global i32
 
 define i32 @test_generaldynamic() {

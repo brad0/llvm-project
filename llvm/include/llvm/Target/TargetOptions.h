@@ -21,6 +21,7 @@
 #include "llvm/Support/Compiler.h"
 
 #include <memory>
+#include <optional>
 
 namespace llvm {
 class MemoryBuffer;
@@ -103,14 +104,14 @@ public:
         XCOFFTracebackTable(true), UniqueSectionNames(true),
         UniqueBasicBlockSectionNames(false), SeparateNamedSections(false),
         TrapUnreachable(false), NoTrapAfterNoreturn(false), TLSSize(0),
-        EmulatedTLS(false), EnableTLSDESC(false), EnableIPRA(false),
-        EmitStackSizeSection(false), EnableMachineOutliner(false),
-        EnableStaticDataPartitioning(false), EnableDefaultMachineVerifier(true),
-        EmitAddrsig(false), BBAddrMap(false), EmitCallGraphSection(false),
-        EmitCallSiteInfo(false), EnableDebugEntryValues(false),
-        ValueTrackingVariableLocations(false), ForceDwarfFrameSection(false),
-        XRayFunctionIndex(true), DebugStrictDwarf(false), JMCInstrument(false),
-        EnableCFIFixup(false), MisExpect(false), XCOFFReadOnlyPointers(false),
+        EmulatedTLS(false), EnableIPRA(false), EmitStackSizeSection(false),
+        EnableMachineOutliner(false), EnableStaticDataPartitioning(false),
+        EnableDefaultMachineVerifier(true), EmitAddrsig(false),
+        BBAddrMap(false), EmitCallGraphSection(false), EmitCallSiteInfo(false),
+        EnableDebugEntryValues(false), ValueTrackingVariableLocations(false),
+        ForceDwarfFrameSection(false), XRayFunctionIndex(true),
+        DebugStrictDwarf(false), JMCInstrument(false), EnableCFIFixup(false),
+        MisExpect(false), XCOFFReadOnlyPointers(false),
         VerifyArgABICompliance(false) {}
 
   /// NoZerosInBSS - By default some codegens place zero-initialized data to
@@ -187,8 +188,9 @@ public:
   /// function in the runtime library..
   unsigned EmulatedTLS : 1;
 
-  /// EnableTLSDESC - This flag enables TLS Descriptors.
-  unsigned EnableTLSDESC : 1;
+  /// EnableTLSDESC - This flag enables TLS Descriptors. If unset, the
+  /// target's default (Triple::hasDefaultTLSDESC()) is used.
+  std::optional<bool> EnableTLSDESC;
 
   /// This flag enables InterProcedural Register Allocation (IPRA).
   unsigned EnableIPRA : 1;

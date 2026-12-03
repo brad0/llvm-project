@@ -1024,7 +1024,7 @@ bool tools::isTLSDESCEnabled(const ToolChain &TC,
   StringRef V = A->getValue();
   bool SupportedArgument = false, EnableTLSDESC = false;
   bool Unsupported = !Triple.isOSBinFormatELF();
-  if (Triple.isLoongArch() || Triple.isRISCV()) {
+  if (Triple.isAArch64() || Triple.isLoongArch() || Triple.isRISCV()) {
     SupportedArgument = V == "desc" || V == "trad";
     EnableTLSDESC = V == "desc";
   } else if (Triple.isX86()) {
@@ -1371,6 +1371,9 @@ void tools::addLTOOptions(const ToolChain &ToolChain, const ArgList &Args,
   if (isTLSDESCEnabled(ToolChain, Args))
     CmdArgs.push_back(
         Args.MakeArgString(Twine(PluginOptPrefix) + "-enable-tlsdesc"));
+  else if (Triple.hasDefaultTLSDESC())
+    CmdArgs.push_back(
+        Args.MakeArgString(Twine(PluginOptPrefix) + "-enable-tlsdesc=0"));
 
   if (Args.hasFlag(options::OPT_fstack_size_section,
                    options::OPT_fno_stack_size_section, false))

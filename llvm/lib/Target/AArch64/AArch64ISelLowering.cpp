@@ -11823,9 +11823,22 @@ SDValue AArch64TargetLowering::LowerELFTLSLocalExec(const GlobalValue *GV,
 ///  Therefore, a pseudo-instruction (TLSDESC_CALLSEQ) is used to represent the
 ///  above sequence, and expanded really late in the compilation flow, to ensure
 ///  the sequence is produced as per above.
-SDValue AArch64TargetLowering::LowerELFTLSDescCallSeq(SDValue SymAddr,
-                                                      const SDLoc &DL,
-                                                      SelectionDAG &DAG) const {
+///
+/// With -mtls-dialect=trad (UseTLSGD), the traditional general dynamic
+/// sequence is used instead:
+///    adrp  x0, :tlsgd:var
+///    add   x0, x0, :tlsgd_lo12:var
+///    bl    __tls_get_addr
+///    nop
+///    (address of var now in x0)
+///
+///  This is a regular call, which clobbers all caller-saved registers. As with
+///  TLSDESC, it is kept together in a pseudo-instruction (TLSGD_CALLSEQ) so the
+///  linker can relax it.
+SDValue AArch64TargetLowering::LowerELFTLSCallSeq(SDValue SymAddr,
+                                                  bool UseTLSGD,
+                                                  const SDLoc &DL,
+                                                  SelectionDAG &DAG) const {
   EVT PtrVT = getPointerTy(DAG.getDataLayout());
   auto &MF = DAG.getMachineFunction();
   auto *FuncInfo = MF.getInfo<AArch64FunctionInfo>();
@@ -11847,13 +11860,20 @@ SDValue AArch64TargetLowering::LowerELFTLSDescCallSeq(SDValue SymAddr,
         ChainAndGlue(changeStreamingMode(DAG, DL, /*Enable=*/false, Chain, Glue,
                                          getSMToggleCondition(TLSCallAttrs)));
 
-  unsigned Opcode =
-      DAG.getMachineFunction().getInfo<AArch64FunctionInfo>()->hasELFSignedGOT()
-          ? AArch64ISD::TLSDESC_AUTH_CALLSEQ
-          : AArch64ISD::TLSDESC_CALLSEQ;
-  SDValue Ops[] = {Chain, SymAddr, Glue};
-  std::tie(Chain, Glue) = ChainAndGlue(DAG.getNode(
-      Opcode, DL, NodeTys, Glue ? ArrayRef(Ops) : ArrayRef(Ops).drop_back()));
+  SmallVector<SDValue, 4> Ops = {Chain, SymAddr};
+  unsigned Opcode;
+  if (UseTLSGD) {
+    Opcode = AArch64ISD::TLSGD_CALLSEQ;
+    const AArch64RegisterInfo *TRI = Subtarget->getRegisterInfo();
+    Ops.push_back(
+        DAG.getRegisterMask(TRI->getCallPreservedMask(MF, CallingConv::C)));
+  } else {
+    Opcode = FuncInfo->hasELFSignedGOT() ? AArch64ISD::TLSDESC_AUTH_CALLSEQ
+                                         : AArch64ISD::TLSDESC_CALLSEQ;
+  }
+  if (Glue)
+    Ops.push_back(Glue);
+  std::tie(Chain, Glue) = ChainAndGlue(DAG.getNode(Opcode, DL, NodeTys, Ops));
 
   if (ZAMarkerNode)
     std::tie(Chain, Glue) = ChainAndGlue(
@@ -11867,13 +11887,23 @@ SDValue AArch64TargetLowering::LowerELFTLSDescCallSeq(SDValue SymAddr,
   return DAG.getCopyFromReg(Chain, DL, AArch64::X0, PtrVT, Glue);
 }
 
+bool AArch64::useELFTLSGD(const AArch64TargetMachine &TM,
+                          bool HasELFSignedGOT) {
+  // PAuth ELF only supports TLS descriptors.
+  return !TM.useTLSDESC() && !HasELFSignedGOT;
+}
+
 TLSModel::Model AArch64::getELFTLSModel(const GlobalValue *GV,
                                         const AArch64TargetMachine &TM,
                                         bool HasELFSignedGOT) {
   TLSModel::Model Model =
       HasELFSignedGOT ? TLSModel::GeneralDynamic : TM.getTLSModel(GV);
 
-  if (!TM.getCLOpts().elf_ldtls_generation && Model == TLSModel::LocalDynamic)
+  // The traditional dialect (-mtls-dialect=trad) only implements general
+  // dynamic, like GCC.
+  if ((!TM.getCLOpts().elf_ldtls_generation ||
+       useELFTLSGD(TM, HasELFSignedGOT)) &&
+      Model == TLSModel::LocalDynamic)
     Model = TLSModel::GeneralDynamic;
 
   if (TM.getCodeModel() == CodeModel::Large && Model != TLSModel::LocalExec)
@@ -11929,7 +11959,7 @@ AArch64TargetLowering::LowerELFGlobalTLSAddress(SDValue Op,
 
     // Now we can calculate the offset from TPIDR_EL0 to this module's
     // thread-local area.
-    TPOff = LowerELFTLSDescCallSeq(SymAddr, DL, DAG);
+    TPOff = LowerELFTLSCallSeq(SymAddr, /*UseTLSGD=*/false, DL, DAG);
 
     // Now use :dtprel_whatever: operations to calculate this variable's offset
     // in its thread-storage area.
@@ -11952,8 +11982,13 @@ AArch64TargetLowering::LowerELFGlobalTLSAddress(SDValue Op,
     SDValue SymAddr =
         DAG.getTargetGlobalAddress(GV, DL, PtrVT, 0, AArch64II::MO_TLS);
 
+    // With the traditional dialect, __tls_get_addr returns the address of the
+    // variable itself.
+    if (AArch64::useELFTLSGD(getTM(), MFI->hasELFSignedGOT()))
+      return LowerELFTLSCallSeq(SymAddr, /*UseTLSGD=*/true, DL, DAG);
+
     // Finally we can make a call to calculate the offset from tpidr_el0.
-    TPOff = LowerELFTLSDescCallSeq(SymAddr, DL, DAG);
+    TPOff = LowerELFTLSCallSeq(SymAddr, /*UseTLSGD=*/false, DL, DAG);
   } else
     llvm_unreachable("Unsupported ELF TLS access model");
 

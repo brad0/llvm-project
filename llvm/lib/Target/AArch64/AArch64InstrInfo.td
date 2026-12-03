@@ -1138,6 +1138,13 @@ def AArch64tlsdesc_auth_callseq : SDNode<"AArch64ISD::TLSDESC_AUTH_CALLSEQ",
                                     SDT_AArch64TLSDescCallSeq,
                                     [SDNPOutGlue, SDNPOptInGlue, SDNPHasChain, SDNPVariadic]>;
 
+// Produces the full sequence of instructions for getting the address of a
+// variable into X0, using the traditional (__tls_get_addr) general dynamic
+// model. The register mask of the call is passed as a variadic operand.
+def AArch64tlsgd_callseq : SDNode<"AArch64ISD::TLSGD_CALLSEQ",
+                                  SDT_AArch64TLSDescCallSeq,
+                                  [SDNPOutGlue, SDNPOptInGlue, SDNPHasChain, SDNPVariadic]>;
+
 def AArch64WrapperLarge : SDNode<"AArch64ISD::WrapperLarge",
                                  SDT_AArch64WrapperLarge>;
 
@@ -3859,6 +3866,20 @@ def : Pat<(AArch64tlsdesc_callseq texternalsym:$sym),
           (TLSDESC_CALLSEQ texternalsym:$sym)>;
 def : Pat<(AArch64tlsdesc_auth_callseq texternalsym:$sym),
           (TLSDESC_AUTH_CALLSEQ texternalsym:$sym)>;
+
+// This gets lowered to:
+//   adrp x0, :tlsgd:var
+//   add  x0, x0, :tlsgd_lo12:var
+//   bl   __tls_get_addr
+//   nop
+// The call clobbers everything a normal call does; the register mask is added
+// as an extra operand.
+let isCall = 1, Defs = [LR, X0], Uses = [SP], hasSideEffects = 1, Size = 16,
+    isCodeGenOnly = 1 in
+def TLSGD_CALLSEQ
+    : Pseudo<(outs), (ins i64imm:$sym),
+             [(AArch64tlsgd_callseq tglobaltlsaddr:$sym)]>,
+      Sched<[WriteI, WriteI, WriteBrReg, WriteI]>;
 
 //===----------------------------------------------------------------------===//
 // Conditional branch (immediate) instruction.

@@ -406,7 +406,7 @@ static bool initTargetOptions(const CompilerInstance &CI,
       CodeGenOpts.UniqueBasicBlockSectionNames;
   Options.SeparateNamedSections = CodeGenOpts.SeparateNamedSections;
   Options.TLSSize = CodeGenOpts.TLSSize;
-  Options.EnableTLSDESC = CodeGenOpts.EnableTLSDESC;
+  Options.EnableTLSDESC = static_cast<bool>(CodeGenOpts.EnableTLSDESC);
   Options.EmulatedTLS = CodeGenOpts.EmulatedTLS;
   Options.EmitStackSizeSection = CodeGenOpts.StackSizeSection;
   Options.StackUsageFile = CodeGenOpts.StackUsageFile;

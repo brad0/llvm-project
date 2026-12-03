@@ -996,7 +996,8 @@ public:
                   AArch64::S_DTPREL_LO12_NC, AArch64::S_TPREL_HI12,
                   AArch64::S_TPREL_LO12, AArch64::S_TPREL_LO12_NC,
                   AArch64::S_TLSDESC_LO12, AArch64::S_TLSDESC_AUTH_LO12,
-                  AArch64::S_SECREL_HI12, AArch64::S_SECREL_LO12},
+                  AArch64::S_TLSGD_LO12, AArch64::S_SECREL_HI12,
+                  AArch64::S_SECREL_LO12},
                  ELFSpec);
     }
 
@@ -3239,7 +3240,8 @@ ParseStatus AArch64AsmParser::tryParseAdrpLabel(OperandVector &Operands) {
                ELFSpec != AArch64::S_GOT_PAGE_LO15 &&
                ELFSpec != AArch64::S_GOTTPREL_PAGE &&
                ELFSpec != AArch64::S_TLSDESC_PAGE &&
-               ELFSpec != AArch64::S_TLSDESC_AUTH_PAGE) {
+               ELFSpec != AArch64::S_TLSDESC_AUTH_PAGE &&
+               ELFSpec != AArch64::S_TLSGD_PAGE) {
       // The operand must be an @page or @gotpage qualified symbolref.
       return Error(S, "page or gotpage label reference expected");
     }
@@ -4466,6 +4468,7 @@ bool AArch64AsmParser::parseSymbolicImmVal(const MCExpr *&ImmVal) {
                   .Case("tprel_lo12_nc", AArch64::S_TPREL_LO12_NC)
                   .Case("tlsdesc_lo12", AArch64::S_TLSDESC_LO12)
                   .Case("tlsdesc_auth_lo12", AArch64::S_TLSDESC_AUTH_LO12)
+                  .Case("tlsgd_lo12", AArch64::S_TLSGD_LO12)
                   .Case("got", AArch64::S_GOT_PAGE)
                   .Case("gotpage_lo15", AArch64::S_GOT_PAGE_LO15)
                   .Case("got_lo12", AArch64::S_GOT_LO12)
@@ -4477,6 +4480,7 @@ bool AArch64AsmParser::parseSymbolicImmVal(const MCExpr *&ImmVal) {
                   .Case("gottprel_g0_nc", AArch64::S_GOTTPREL_G0_NC)
                   .Case("tlsdesc", AArch64::S_TLSDESC_PAGE)
                   .Case("tlsdesc_auth", AArch64::S_TLSDESC_AUTH_PAGE)
+                  .Case("tlsgd", AArch64::S_TLSGD_PAGE)
                   .Case("secrel_lo12", AArch64::S_SECREL_LO12)
                   .Case("secrel_hi12", AArch64::S_SECREL_HI12)
                   .Default(AArch64::S_INVALID);
@@ -5924,7 +5928,8 @@ bool AArch64AsmParser::validateInstruction(MCInst &Inst, SMLoc &IDLoc,
                  AArch64::S_DTPREL_LO12_NC, AArch64::S_TPREL_HI12,
                  AArch64::S_TPREL_LO12, AArch64::S_TPREL_LO12_NC,
                  AArch64::S_TLSDESC_LO12, AArch64::S_TLSDESC_AUTH_LO12,
-                 AArch64::S_SECREL_LO12, AArch64::S_SECREL_HI12},
+                 AArch64::S_TLSGD_LO12, AArch64::S_SECREL_LO12,
+                 AArch64::S_SECREL_HI12},
                 ELFSpec) &&
             (Inst.getOpcode() == AArch64::ADDXri ||
              Inst.getOpcode() == AArch64::ADDWri))

@@ -3854,6 +3854,38 @@ void AArch64AsmPrinter::emitInstruction(const MachineInstr *MI) {
 
     return;
   }
+  case AArch64::TLSGD_CALLSEQ: {
+    /// lower this to:
+    ///    adrp  x0, :tlsgd:var
+    ///    add   x0, x0, :tlsgd_lo12:var
+    ///    bl    __tls_get_addr
+    ///    nop
+    ///    (address of var now in x0)
+    /// The nop is a placeholder that lets the linker relax the sequence.
+    const MachineOperand &MO_Sym = MI->getOperand(0);
+    MachineOperand MO_TLSGD_LO12(MO_Sym), MO_TLSGD(MO_Sym);
+    MCOperand SymTLSGDLo12, SymTLSGD;
+    MO_TLSGD_LO12.setTargetFlags(AArch64II::MO_TLS | AArch64II::MO_PAGEOFF |
+                                 AArch64II::MO_NC);
+    MO_TLSGD.setTargetFlags(AArch64II::MO_TLS | AArch64II::MO_PAGE);
+    MCInstLowering.lowerOperand(MO_TLSGD_LO12, SymTLSGDLo12);
+    MCInstLowering.lowerOperand(MO_TLSGD, SymTLSGD);
+
+    EmitToStreamer(
+        *OutStreamer,
+        MCInstBuilder(AArch64::ADRP).addReg(AArch64::X0).addOperand(SymTLSGD));
+    EmitToStreamer(*OutStreamer, MCInstBuilder(AArch64::ADDXri)
+                                     .addReg(AArch64::X0)
+                                     .addReg(AArch64::X0)
+                                     .addOperand(SymTLSGDLo12)
+                                     .addImm(AArch64_AM::getShiftValue(0)));
+    MCSymbol *TLSGetAddr = GetExternalSymbolSymbol("__tls_get_addr");
+    EmitToStreamer(*OutStreamer, MCInstBuilder(AArch64::BL)
+                                     .addExpr(MCSymbolRefExpr::create(
+                                         TLSGetAddr, OutContext)));
+    EmitToStreamer(*OutStreamer, MCInstBuilder(AArch64::NOP));
+    return;
+  }
   case AArch64::TLSDESC_CALLSEQ: {
     /// lower this to:
     ///    adrp  x0, :tlsdesc:var

@@ -196,9 +196,10 @@ MCOperand AArch64MCInstLower::lowerSymbolOperandELF(const MachineOperand &MO,
       } else {
         const GlobalValue *GV = MO.getGlobal();
         Model = Printer.TM.getTLSModel(GV);
-        if (!MF->getSubtarget<AArch64Subtarget>()
-                 .getCLOpts()
-                 .elf_ldtls_generation &&
+        if ((!MF->getSubtarget<AArch64Subtarget>()
+                  .getCLOpts()
+                  .elf_ldtls_generation ||
+             !Printer.TM.useTLSDESC()) &&
             Model == TLSModel::LocalDynamic)
           Model = TLSModel::GeneralDynamic;
       }
@@ -226,9 +227,12 @@ MCOperand AArch64MCInstLower::lowerSymbolOperandELF(const MachineOperand &MO,
       // cover all 12 bits of SubReg_TargetFlags field in MachineOperand, and
       // making the field wider breaks static assertions.
       const MachineFunction *MF = Printer.MF;
-      RefFlags |= MF->getInfo<AArch64FunctionInfo>()->hasELFSignedGOT()
-                      ? AArch64::S_TLSDESC_AUTH
-                      : AArch64::S_TLSDESC;
+      if (MF->getInfo<AArch64FunctionInfo>()->hasELFSignedGOT())
+        RefFlags |= AArch64::S_TLSDESC_AUTH;
+      else if (!Printer.TM.useTLSDESC())
+        RefFlags |= AArch64::S_TLSGD;
+      else
+        RefFlags |= AArch64::S_TLSDESC;
       break;
     }
     }

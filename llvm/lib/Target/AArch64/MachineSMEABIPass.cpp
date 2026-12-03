@@ -436,6 +436,7 @@ static void setPhysLiveRegs(LiveRegUnits &LiveUnits, LiveRegs PhysLiveRegs) {
   case AArch64::BLRA:
   case AArch64::TLSDESC_CALLSEQ:
   case AArch64::TLSDESC_AUTH_CALLSEQ:
+  case AArch64::TLSGD_CALLSEQ:
   case AArch64::ADJCALLSTACKDOWN:
     return true;
   default:

@@ -98,6 +98,9 @@ StringRef AArch64::getSpecifierName(AArch64::Specifier S) {
   case AArch64::S_TLSDESC_PAGE:        return ":tlsdesc:";
   case AArch64::S_TLSDESC_AUTH:        return "";
   case AArch64::S_TLSDESC_AUTH_PAGE:   return ":tlsdesc_auth:";
+  case AArch64::S_TLSGD:               return "";
+  case AArch64::S_TLSGD_PAGE:          return ":tlsgd:";
+  case AArch64::S_TLSGD_LO12:          return ":tlsgd_lo12:";
   case AArch64::S_SECREL_LO12:         return ":secrel_lo12:";
   case AArch64::S_SECREL_HI12:         return ":secrel_hi12:";
   case AArch64::S_GOT_AUTH:            return ":got_auth:";

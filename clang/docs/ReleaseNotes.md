@@ -1535,6 +1535,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `__ARM_SIZEOF_WCHAR_T` now matches the size of `wchar_t`. It was 4 on Arm and
   AArch64 Windows, where `wchar_t` is 2 bytes.
 
+- `-mtls-dialect=` is now supported on AArch64 ELF targets, like GCC. `desc`
+  (TLS descriptors) remains the default; `trad` selects the traditional general
+  dynamic sequence, which calls `__tls_get_addr`.
+
 #### Android Support
 
 - Enabled PAC and BTI by default for AArch64 Android targets.

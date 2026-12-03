@@ -342,6 +342,11 @@ Makes programs 10x faster by doing Special New Thing.
 * Added support for the Apple M6, A20 Pro, and S11 CPUs (exposed as,
   respectively, `apple-m6`, `apple-a20`, and `apple-s11`)
 
+* Added support for the traditional (`__tls_get_addr`) general dynamic TLS
+  sequence on ELF, used when TLS descriptors are disabled (`-enable-tlsdesc=0`,
+  or `-mtls-dialect=trad` in Clang). The assembler now accepts the `:tlsgd:` and
+  `:tlsgd_lo12:` relocation specifiers.
+
 ### Changes to the AMDGPU Backend
 
 * Added a compiler workaround for async barrier arrivals on gfx1250 and gfx1251
@@ -550,6 +555,9 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the CodeGen infrastructure
 
+* `TargetOptions::EnableTLSDESC` is now a `std::optional<bool>`. When it is not
+  set, `TargetMachine::useTLSDESC()` uses the target's default
+  (`Triple::hasDefaultTLSDESC()`).
 * `tracksRegLiveness` is now assumed true by default in all MIR functions. MIR
   tests which wish to opt out of liveness tracking should set
   `tracksRegLiveness: false` explicitly.

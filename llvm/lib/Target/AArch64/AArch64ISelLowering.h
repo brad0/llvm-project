@@ -724,8 +724,8 @@ private:
   SDValue LowerELFGlobalTLSAddress(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerELFTLSLocalExec(const GlobalValue *GV, SDValue ThreadBase,
                                const SDLoc &DL, SelectionDAG &DAG) const;
-  SDValue LowerELFTLSDescCallSeq(SDValue SymAddr, const SDLoc &DL,
-                                 SelectionDAG &DAG) const;
+  SDValue LowerELFTLSCallSeq(SDValue SymAddr, bool UseTLSGD, const SDLoc &DL,
+                             SelectionDAG &DAG) const;
   SDValue LowerWindowsGlobalTLSAddress(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerPtrAuthGlobalAddress(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerSETCC(SDValue Op, SelectionDAG &DAG) const;
@@ -992,6 +992,10 @@ FastISel *createFastISel(FunctionLoweringInfo &funcInfo,
 TLSModel::Model getELFTLSModel(const GlobalValue *GV,
                                const AArch64TargetMachine &TM,
                                bool HasELFSignedGOT);
+
+// Whether general dynamic ELF TLS accesses use the traditional
+// (__tls_get_addr) sequence rather than TLS descriptors.
+bool useELFTLSGD(const AArch64TargetMachine &TM, bool HasELFSignedGOT);
 } // end namespace AArch64
 
 } // end namespace llvm
