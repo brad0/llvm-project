@@ -62,6 +62,17 @@ void test5(_Complex int *x) {
   (*x)++;
 }
 
+#ifdef __SIZEOF_INT128__
+void test6(void) {
+  _Complex __int128 a;
+  __complex__ unsigned __int128 b;
+  __int128 c;
+  _Static_assert(sizeof(a) == 2 * sizeof(__int128), "");
+  a = a * c;
+  b = a + b;
+}
+#endif
+
 // None of these array bounds is an ICE due to the use of literals of
 // non-integer type. But we can constant-fold all of them.
 int i1[(2+3i)*(5+7i) == 29i-11 ? 1 : -1]; // expected-warning {{fold}}
