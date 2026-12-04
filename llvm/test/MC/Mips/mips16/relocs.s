@@ -27,7 +27,7 @@
 
 ## The PC-relative lw and the branch to a local label are resolved:
 ## lw $5, local is 0x50 & ~3 + 12 and b local is 0x58 + 2 * 2.
-# TEXT: 0050 f000b50c f0001002 e8a00000 00000000
+# TEXT: 0050 f000b50c f0001002 e8a06500 00000000
 
   .set mips16
   .text

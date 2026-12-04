@@ -779,6 +779,14 @@ bool MipsAsmBackend::writeNopData(raw_ostream &OS, uint64_t Count,
     Count -= 1;
   }
 
+  // MIPS16 code is padded with the MIPS16 NOP, move $zero, $16. Zero would
+  // be addiu $16, $sp, 0.
+  if (STI && STI->hasFeature(Mips::FeatureMips16)) {
+    for (; Count; Count -= 2)
+      support::endian::write<uint16_t>(OS, 0x6500, Endian);
+    return true;
+  }
+
   if (Count % 4 == 2) {
     // Use move $zero, $zero for a microMIPS 16-bit NOP. For standard MIPS,
     // this halfword is data padding.
