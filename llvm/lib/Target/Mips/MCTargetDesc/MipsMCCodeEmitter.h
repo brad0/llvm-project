@@ -137,6 +137,18 @@ public:
                                    SmallVectorImpl<MCFixup> &Fixups,
                                    const MCSubtargetInfo &STI) const;
 
+  // getMips16BranchTarget{11,8,16}OpValue - Return binary encoding of a
+  // MIPS16 branch target.
+  unsigned getMips16BranchTarget11OpValue(const MCInst &MI, unsigned OpNo,
+                                          SmallVectorImpl<MCFixup> &Fixups,
+                                          const MCSubtargetInfo &STI) const;
+  unsigned getMips16BranchTarget8OpValue(const MCInst &MI, unsigned OpNo,
+                                         SmallVectorImpl<MCFixup> &Fixups,
+                                         const MCSubtargetInfo &STI) const;
+  unsigned getMips16BranchTarget16OpValue(const MCInst &MI, unsigned OpNo,
+                                          SmallVectorImpl<MCFixup> &Fixups,
+                                          const MCSubtargetInfo &STI) const;
+
   // getBranchTargetOpValueMMPC10 - Return binary encoding of the microMIPS
   // 10-bit branch target operand. If the machine operand requires relocation,
   // record the relocation and return zero.

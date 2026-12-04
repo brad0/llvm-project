@@ -236,6 +236,13 @@ enum Fixups {
   // the assembler.
   fixup_MIPS16_PC16,
 
+  // Halfword offsets of MIPS16 branches from the next instruction: 11-bit for
+  // b, 8-bit for the other 16-bit branches and 16-bit for the extended ones.
+  // Resolved by the assembler.
+  fixup_MIPS16_PC11_S1,
+  fixup_MIPS16_PC8_S1,
+  fixup_MIPS16_PC16_S1,
+
   // Marker
   LastTargetFixupKind,
   NumTargetFixupKinds = LastTargetFixupKind - FirstTargetFixupKind

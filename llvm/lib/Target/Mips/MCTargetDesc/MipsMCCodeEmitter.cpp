@@ -77,6 +77,9 @@ static void addFixup(SmallVectorImpl<MCFixup> &Fixups, uint32_t Offset,
   case Mips::fixup_MICROMIPS_PC21_S1:
   case Mips::fixup_MIPS16_PC8_S2:
   case Mips::fixup_MIPS16_PC16:
+  case Mips::fixup_MIPS16_PC11_S1:
+  case Mips::fixup_MIPS16_PC8_S1:
+  case Mips::fixup_MIPS16_PC16_S1:
     PCRel = true;
   }
   Fixups.push_back(MCFixup::create(Offset, Value, Kind, PCRel));
@@ -396,6 +399,39 @@ MipsMCCodeEmitter::getMips16PCRel16OpValue(const MCInst &MI, unsigned OpNo,
     return MO.getImm();
   addFixup(Fixups, 0, MO.getExpr(), Mips::fixup_MIPS16_PC16);
   return 0;
+}
+
+/// getMips16BranchTargetOpValue - Return binary encoding of a MIPS16 branch
+/// target. An immediate is a byte offset.
+static unsigned getMips16BranchTargetOpValue(const MCInst &MI, unsigned OpNo,
+                                             SmallVectorImpl<MCFixup> &Fixups,
+                                             Mips::Fixups Kind) {
+  const MCOperand &MO = MI.getOperand(OpNo);
+  if (MO.isImm())
+    return MO.getImm() >> 1;
+  addFixup(Fixups, 0, MO.getExpr(), Kind);
+  return 0;
+}
+
+unsigned MipsMCCodeEmitter::getMips16BranchTarget11OpValue(
+    const MCInst &MI, unsigned OpNo, SmallVectorImpl<MCFixup> &Fixups,
+    const MCSubtargetInfo &STI) const {
+  return getMips16BranchTargetOpValue(MI, OpNo, Fixups,
+                                      Mips::fixup_MIPS16_PC11_S1);
+}
+
+unsigned MipsMCCodeEmitter::getMips16BranchTarget8OpValue(
+    const MCInst &MI, unsigned OpNo, SmallVectorImpl<MCFixup> &Fixups,
+    const MCSubtargetInfo &STI) const {
+  return getMips16BranchTargetOpValue(MI, OpNo, Fixups,
+                                      Mips::fixup_MIPS16_PC8_S1);
+}
+
+unsigned MipsMCCodeEmitter::getMips16BranchTarget16OpValue(
+    const MCInst &MI, unsigned OpNo, SmallVectorImpl<MCFixup> &Fixups,
+    const MCSubtargetInfo &STI) const {
+  return getMips16BranchTargetOpValue(MI, OpNo, Fixups,
+                                      Mips::fixup_MIPS16_PC16_S1);
 }
 
 /// getBranchTargetOpValue1SImm16 - Return binary encoding of the branch

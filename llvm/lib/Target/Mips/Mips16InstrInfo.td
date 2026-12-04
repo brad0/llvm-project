@@ -25,6 +25,17 @@ def pcrel16 : Operand<i32> {
   let EncoderMethod = "getMips16PCRel16OpValue";
 }
 
+// Branch targets: an 11-bit (b) or 8-bit halfword offset from the next
+// instruction, or a 16-bit one in the extended branches.
+class BrTargetMips16<string Bits> : Operand<OtherVT> {
+  let EncoderMethod = "getMips16BranchTarget" # Bits # "OpValue";
+  let OperandType = "OPERAND_PCREL";
+  let PrintMethod = "printBranchOperand";
+}
+def brtarget11_mips16 : BrTargetMips16<"11">;
+def brtarget8_mips16 : BrTargetMips16<"8">;
+def brtarget16_mips16 : BrTargetMips16<"16">;
+
 //
 // I-type instruction format
 //
@@ -32,7 +43,7 @@ def pcrel16 : Operand<i32> {
 // number
 //
 class FI16_ins<bits<5> op, string asmstr>:
-  FI16<op, (outs), (ins brtarget:$imm11),
+  FI16<op, (outs), (ins brtarget11_mips16:$imm11),
             !strconcat(asmstr, "\t$imm11 # 16 bit inst"), []>;
 
 //
@@ -46,7 +57,8 @@ class FI816_ins_base<bits<3> _func, string asmstr,
         []>;
 
 class FI816_ins<bits<3> _func, string asmstr>:
-  FI816_ins_base<_func, asmstr, "\t$imm8  # 16 bit inst">;
+  FI816<_func, (outs), (ins brtarget8_mips16:$imm8),
+        !strconcat(asmstr, "\t$imm8  # 16 bit inst"), []>;
 
 class FI816_SP_ins<bits<3> _func, string asmstr>:
   FI816_ins_base<_func, asmstr, "\t$$sp, $imm8 # 16 bit inst">;
@@ -81,7 +93,7 @@ class F2RI16_ins<bits<5> _op, string asmstr>:
 }
 
 class FRI16_B_ins<bits<5> _op, string asmstr>:
-  FRI16<_op, (outs), (ins  CPU16Regs:$rx, brtarget:$imm8),
+  FRI16<_op, (outs), (ins  CPU16Regs:$rx, brtarget8_mips16:$imm8),
         !strconcat(asmstr, "\t$rx, $imm8  # 16 bit inst"), []>;
 //
 // Compare a register and immediate and place result in CC
@@ -116,7 +128,7 @@ class FJALB16_ins<bits<1> _X, string asmstr>:
 // EXT-I instruction format
 //
 class FEXT_I16_ins<bits<5> eop, string asmstr> :
-  FEXT_I16<eop, (outs), (ins brtarget:$imm16),
+  FEXT_I16<eop, (outs), (ins brtarget16_mips16:$imm16),
            !strconcat(asmstr, "\t$imm16"),[]>;
 
 //
@@ -129,7 +141,8 @@ class FEXT_I816_ins_base<bits<3> _func, string asmstr,
             []>;
 
 class FEXT_I816_ins<bits<3> _func, string asmstr>:
-  FEXT_I816_ins_base<_func, asmstr, "\t$imm16">;
+  FEXT_I816<_func, (outs), (ins brtarget16_mips16:$imm16),
+            !strconcat(asmstr, "\t$imm16"), []>;
 
 class FEXT_I816_SP_ins<bits<3> _func, string asmstr>:
       FEXT_I816_ins_base<_func, asmstr, "\t$$sp, $imm16">;
@@ -172,7 +185,7 @@ class FEXT_RI16_PC_ins<bits<5> _op, string asmstr>:
   FEXT_RI16_ins_base<_op, asmstr, "\t$rx, $$pc, $imm16">;
 
 class FEXT_RI16_B_ins<bits<5> _op, string asmstr>:
-  FEXT_RI16<_op, (outs), (ins  CPU16Regs:$rx, brtarget:$imm16),
+  FEXT_RI16<_op, (outs), (ins  CPU16Regs:$rx, brtarget16_mips16:$imm16),
             !strconcat(asmstr, "\t$rx, $imm16"), []>;
 
 class FEXT_RI16_TCP_ins<bits<5> _op, string asmstr>:

@@ -36,6 +36,7 @@ using namespace llvm;
 static bool isMips16ExtImmFixup(unsigned Kind) {
   switch (Kind) {
   case Mips::fixup_MIPS16_PC16:
+  case Mips::fixup_MIPS16_PC16_S1:
     return true;
   default:
     return false;
@@ -178,6 +179,24 @@ static unsigned adjustFixupValue(const MCFixup &Fixup, uint64_t Value,
     }
     Value = encodeMips16ExtImm16(Value);
     break;
+  case Mips::fixup_MIPS16_PC11_S1:
+  case Mips::fixup_MIPS16_PC8_S1:
+  case Mips::fixup_MIPS16_PC16_S1: {
+    // The offset is from the next instruction, in halfwords.
+    bool Ext = Kind == Mips::fixup_MIPS16_PC16_S1;
+    int64_t Offset = int64_t(Value) - (Ext ? 4 : 2);
+    unsigned Bits = Kind == Mips::fixup_MIPS16_PC11_S1  ? 11
+                    : Kind == Mips::fixup_MIPS16_PC8_S1 ? 8
+                                                        : 16;
+    if ((Offset & 1) || !isIntN(Bits + 1, Offset)) {
+      Ctx.reportError(Fixup.getLoc(), "out of range MIPS16 branch");
+      return 0;
+    }
+    Value = (Offset >> 1) & maskTrailingOnes<uint64_t>(Bits);
+    if (Ext)
+      Value = encodeMips16ExtImm16(Value);
+    break;
+  }
   case Mips::fixup_MICROMIPS_PC16_S1:
     Value -= 4;
     // Forcing a signed division because Value can be negative.
@@ -263,6 +282,8 @@ MipsAsmBackend::createObjectTargetWriter() const {
 static bool needsMMLEByteOrder(unsigned Kind) {
   return Kind != Mips::fixup_MICROMIPS_PC10_S1 &&
          Kind != Mips::fixup_MIPS16_PC8_S2 &&
+         Kind != Mips::fixup_MIPS16_PC11_S1 &&
+         Kind != Mips::fixup_MIPS16_PC8_S1 &&
          Kind >= Mips::fixup_MICROMIPS_26_S1 &&
          Kind < Mips::LastTargetFixupKind;
 }
@@ -342,6 +363,8 @@ void MipsAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
   case Mips::fixup_Mips_16:
   case Mips::fixup_MICROMIPS_PC10_S1:
   case Mips::fixup_MIPS16_PC8_S2:
+  case Mips::fixup_MIPS16_PC11_S1:
+  case Mips::fixup_MIPS16_PC8_S1:
     FullSize = 2;
     break;
   case FK_Data_8:
@@ -518,6 +541,9 @@ MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
     { "fixup_MICROMIPS_JALR",            0,     32,   0 },
     { "fixup_MIPS16_PC8_S2",             0,      8,   0 },
     { "fixup_MIPS16_PC16",              16,      5,   0 },
+    { "fixup_MIPS16_PC11_S1",            0,     11,   0 },
+    { "fixup_MIPS16_PC8_S1",             0,      8,   0 },
+    { "fixup_MIPS16_PC16_S1",           16,      5,   0 },
       // clang-format on
   };
   static_assert(std::size(LittleEndianInfos) == Mips::NumTargetFixupKinds,
@@ -606,6 +632,9 @@ MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
     { "fixup_MICROMIPS_JALR",             0,     32,   0 },
     { "fixup_MIPS16_PC8_S2",             8,      8,   0 },
     { "fixup_MIPS16_PC16",              27,      5,   0 },
+    { "fixup_MIPS16_PC11_S1",            5,     11,   0 },
+    { "fixup_MIPS16_PC8_S1",             8,      8,   0 },
+    { "fixup_MIPS16_PC16_S1",           27,      5,   0 },
       // clang-format on
   };
   static_assert(std::size(BigEndianInfos) == Mips::NumTargetFixupKinds,
