@@ -735,27 +735,68 @@ std::optional<bool> MipsAsmBackend::evaluateFixup(const MCFragment &F,
   return {};
 }
 
+// The extended form of a 16-bit MIPS16 instruction that takes a symbol.
+static unsigned getMips16RelaxedOpcode(unsigned Opcode) {
+  switch (Opcode) {
+  case Mips::Bimm16:
+    return Mips::BimmX16;
+  case Mips::BeqzRxImm16:
+    return Mips::BeqzRxImmX16;
+  case Mips::BnezRxImm16:
+    return Mips::BnezRxImmX16;
+  case Mips::Bteqz16:
+    return Mips::BteqzX16;
+  case Mips::Btnez16:
+    return Mips::BtnezX16;
+  case Mips::LwRxPcTcp16:
+    return Mips::LwRxPcTcpX16;
+  case Mips::AddiuRxPcImm16:
+    return Mips::AddiuRxPcImmX16;
+  }
+  return 0;
+}
+
 bool MipsAsmBackend::mayNeedRelaxation(unsigned Opcode,
                                        ArrayRef<MCOperand> Operands,
                                        const MCSubtargetInfo &STI) const {
-  return Opcode == Mips::PseudoGOTLoadGlobal;
+  if (Opcode == Mips::PseudoGOTLoadGlobal)
+    return true;
+  return getMips16RelaxedOpcode(Opcode) && Operands.back().isExpr();
 }
 
-// PseudoGOTLoadGlobal is emitted for a symbol that was not defined when the
-// instruction was parsed. Once the whole file has been parsed we know whether
-// the symbol is local, in which case it must use the local GOT sequence
-// rather than a global GOT entry or %call16. This mirrors the IsLocalSym
-// check in MipsAsmParser::loadAndAddSymbolAddress.
 bool MipsAsmBackend::fixupNeedsRelaxationAdvanced(const MCFragment &,
-                                                  const MCFixup &,
+                                                  const MCFixup &Fixup,
                                                   const MCValue &Target,
-                                                  uint64_t, bool) const {
+                                                  uint64_t Value,
+                                                  bool Resolved) const {
+  switch (Fixup.getKind()) {
+  // A 16-bit MIPS16 instruction whose target is out of range or needs a
+  // relocation becomes the extended one. The checks match adjustFixupValue.
+  case Mips::fixup_MIPS16_PC8_S2:
+    return !Resolved || (Value & 3) || Value > 0xff * 4;
+  case Mips::fixup_MIPS16_PC11_S1:
+  case Mips::fixup_MIPS16_PC8_S1: {
+    int64_t Offset = int64_t(Value) - 2;
+    unsigned Bits = Fixup.getKind() == Mips::fixup_MIPS16_PC11_S1 ? 11 : 8;
+    return !Resolved || (Offset & 1) || !isIntN(Bits + 1, Offset);
+  }
+  }
+
+  // PseudoGOTLoadGlobal is emitted for a symbol that was not defined when the
+  // instruction was parsed. Once the whole file has been parsed we know
+  // whether the symbol is local, in which case it must use the local GOT
+  // sequence rather than a global GOT entry or %call16. This mirrors the
+  // IsLocalSym check in MipsAsmParser::loadAndAddSymbolAddress.
   const auto *Sym = static_cast<const MCSymbolELF *>(Target.getAddSym());
   return Sym && Sym->isInSection() && Sym->getBinding() == ELF::STB_LOCAL;
 }
 
 void MipsAsmBackend::relaxInstruction(MCInst &Inst,
                                       const MCSubtargetInfo &STI) const {
+  if (unsigned Opcode = getMips16RelaxedOpcode(Inst.getOpcode())) {
+    Inst.setOpcode(Opcode);
+    return;
+  }
   assert(Inst.getOpcode() == Mips::PseudoGOTLoadGlobal &&
          "unexpected instruction to relax");
   Inst.setOpcode(Mips::PseudoGOTLoadLocal);

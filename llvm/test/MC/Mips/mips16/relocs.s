@@ -25,9 +25,10 @@
 # CHECK-NEXT:   0x4C R_MIPS16_TLS_TPREL_LO16 tsym
 # CHECK-NEXT: }
 
-## The PC-relative lw and the branch to a local label are resolved:
-## lw $5, local is 0x50 & ~3 + 12 and b local is 0x58 + 2 * 2.
-# TEXT: 0050 f000b50c f0001002 e8a06500 00000000
+## The PC-relative lw and the branch to a local label are resolved, in their
+## 16-bit forms: lw $5, local is 0x50 & ~3 + 2 * 4 and b local is
+## 0x54 + 2 * 2.
+# TEXT: 0050 b5021002 e8a06500 00000000
 
   .set mips16
   .text

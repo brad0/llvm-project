@@ -115,7 +115,8 @@ def mem16_uimm8_lsl2 : Mips16UImmOffset<8, 2>;
 
 // The PC-relative operand of lw rx, sym: an 8-bit word offset in the 16-bit
 // instruction and a 16-bit byte offset in the extended one. It is parsed like
-// a memory offset since lw rx, offset($pc) is the same instruction.
+// a memory offset since lw rx, offset($pc) is the same instruction. A symbol
+// matches the 16-bit form, which is relaxed if needed.
 def Mips16PCRel16AsmOperand : AsmOperandClass {
   let ParserMethod = "parseMemOffsetOperand";
   let Name = "Mips16PCRel16";
@@ -128,7 +129,7 @@ def Mips16PCRel8S2AsmOperand : AsmOperandClass {
   let Name = "Mips16PCRel8S2";
   let SuperClasses = [Mips16PCRel16AsmOperand];
   let RenderMethod = "addImmOperands";
-  let PredicateMethod = "isScaledUImm<8, 2>";
+  let PredicateMethod = "isMips16ShortPCRel";
   let DiagnosticType = "UImm8_Lsl2";
 }
 def pcrel8_s2_mips16 : Operand<i32> {
@@ -152,7 +153,7 @@ def Mips16PCRel8S2ImmAsmOperand : AsmOperandClass {
   let Name = "Mips16PCRel8S2Imm";
   let SuperClasses = [Mips16PCRel16ImmAsmOperand];
   let RenderMethod = "addImmOperands";
-  let PredicateMethod = "isScaledUImm<8, 2>";
+  let PredicateMethod = "isMips16ShortPCRel";
   let DiagnosticType = "UImm8_Lsl2";
 }
 def pcrel8_s2_imm_mips16 : Operand<i32> {
@@ -168,7 +169,7 @@ def pcrel16_imm_mips16 : Operand<i32> {
 
 // Branch targets: an 11-bit (b) or 8-bit halfword offset from the next
 // instruction, or a 16-bit one in the extended branches. An immediate is a
-// byte offset.
+// byte offset. A symbol matches the 16-bit branch, which is relaxed if needed.
 class Mips16BrTargetAsmOperand<int Bits, list<AsmOperandClass> Supers>
     : AsmOperandClass {
   let Name = "Mips16BrTarget" # Bits;
@@ -176,7 +177,7 @@ class Mips16BrTargetAsmOperand<int Bits, list<AsmOperandClass> Supers>
   let SuperClasses = Supers;
   let RenderMethod = "addImmOperands";
   let PredicateMethod = !if(!eq(Bits, 16), "isScaledSImm<16, 1>",
-                            "isConstantScaledSImm<" # Bits # ", 1>");
+                            "isMips16ShortBrTarget<" # Bits # ">");
   let DiagnosticType = "Mips16BrTarget" # Bits;
 }
 def Mips16BrTarget16AsmOperand : Mips16BrTargetAsmOperand<16, []>;

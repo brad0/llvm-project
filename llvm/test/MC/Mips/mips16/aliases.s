@@ -36,10 +36,10 @@ la $2, 8
 # EB:      addiu $2, $pc, 8 # encoding: [0x0a,0x02]
 # EL:      addiu $2, $pc, 8 # encoding: [0x02,0x0a]
 la $2, sym
-# EB:      addiu $2, $pc, sym # encoding: [0xf0,0x00,0x0a,0b000AAAAA]
-# EB-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC16
-# EL:      addiu $2, $pc, sym # encoding: [0x00,0xf0,0b000AAAAA,0x0a]
-# EL-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC16
+# EB:      addiu $2, $pc, sym # encoding: [0x0a,A]
+# EB-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC8_S2
+# EL:      addiu $2, $pc, sym # encoding: [A,0x0a]
+# EL-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC8_S2
 sll $2, $3
 # EB:      sllv $2, $3 # encoding: [0xeb,0x44]
 # EL:      sllv $2, $3 # encoding: [0x44,0xeb]

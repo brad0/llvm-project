@@ -4,8 +4,10 @@
 # RUN:   | FileCheck %s --check-prefix=EL
 
 ## The MIPS16e instructions. Each one is assembled to its 16-bit form when
-## the operands fit and to its extended form otherwise. Operands with a symbol
-## always take the extended form.
+## the operands fit and to its extended form otherwise. Operands with a
+## relocation operator always take the extended form. A plain symbol in a
+## branch or a PC-relative lw takes the 16-bit form, which the assembler
+## relaxes if needed (see relax.s).
 
 ## Arithmetic.
 addiu $2, $3, 4
@@ -300,10 +302,10 @@ lw $2, -4($pc)
 # EB:      lw $2, -4 # encoding: [0xf7,0xff,0xb2,0x1c]
 # EL:      lw $2, -4 # encoding: [0xff,0xf7,0x1c,0xb2]
 lw $2, sym
-# EB:      lw $2, sym # encoding: [0xf0,0x00,0xb2,0b000AAAAA]
-# EB-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC16
-# EL:      lw $2, sym # encoding: [0x00,0xf0,0b000AAAAA,0xb2]
-# EL-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC16
+# EB:      lw $2, sym # encoding: [0xb2,A]
+# EB-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC8_S2
+# EL:      lw $2, sym # encoding: [A,0xb2]
+# EL-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC8_S2
 sb $2, 31($3)
 # EB:      sb $2, 31($3) # encoding: [0xc3,0x5f]
 # EL:      sb $2, 31($3) # encoding: [0x5f,0xc3]
@@ -376,20 +378,20 @@ btnez -258
 # EB:      btnez -258 # encoding: [0xf7,0x7f,0x61,0x1f]
 # EL:      btnez -258 # encoding: [0x7f,0xf7,0x1f,0x61]
 b sym
-# EB:      b sym # encoding: [0xf0,0x00,0x10,0b000AAAAA]
-# EB-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC16_S1
-# EL:      b sym # encoding: [0x00,0xf0,0b000AAAAA,0x10]
-# EL-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC16_S1
+# EB:      b sym # encoding: [0b00010AAA,A]
+# EB-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC11_S1
+# EL:      b sym # encoding: [A,0b00010AAA]
+# EL-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC11_S1
 beqz $2, sym
-# EB:      beqz $2, sym # encoding: [0xf0,0x00,0x22,0b000AAAAA]
-# EB-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC16_S1
-# EL:      beqz $2, sym # encoding: [0x00,0xf0,0b000AAAAA,0x22]
-# EL-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC16_S1
+# EB:      beqz $2, sym # encoding: [0x22,A]
+# EB-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC8_S1
+# EL:      beqz $2, sym # encoding: [A,0x22]
+# EL-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC8_S1
 bteqz sym
-# EB:      bteqz sym # encoding: [0xf0,0x00,0x60,0b000AAAAA]
-# EB-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC16_S1
-# EL:      bteqz sym # encoding: [0x00,0xf0,0b000AAAAA,0x60]
-# EL-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC16_S1
+# EB:      bteqz sym # encoding: [0x60,A]
+# EB-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC8_S1
+# EL:      bteqz sym # encoding: [A,0x60]
+# EL-NEXT: # fixup A - offset: 0, value: sym, kind: fixup_MIPS16_PC8_S1
 
 ## Jumps.
 .set noreorder

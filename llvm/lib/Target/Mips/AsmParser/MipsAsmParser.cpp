@@ -1413,6 +1413,26 @@ public:
     return Success && isShiftedInt<Bits, ShiftLeftAmount>(Res.getConstant());
   }
 
+  // A symbol, maybe plus a constant, with no relocation operator. The 16-bit
+  // MIPS16 branches and PC-relative instructions take one, and the assembler
+  // relaxes them to the extended form if the target is out of range.
+  bool isMips16RelaxableImm() const {
+    if (Kind != k_Immediate || isConstantImm() ||
+        isa<MCSpecifierExpr>(getImm()))
+      return false;
+    MCValue Res;
+    return getImm()->evaluateAsRelocatable(Res, nullptr) && Res.getAddSym() &&
+           !Res.getSubSym() && !Res.getSpecifier();
+  }
+
+  template <unsigned Bits> bool isMips16ShortBrTarget() const {
+    return isConstantScaledSImm<Bits, 1>() || isMips16RelaxableImm();
+  }
+
+  bool isMips16ShortPCRel() const {
+    return isScaledUImm<8, 2>() || isMips16RelaxableImm();
+  }
+
   bool isRegList16() const {
     if (!isRegList())
       return false;
