@@ -60,8 +60,14 @@ class FI816_ins<bits<3> _func, string asmstr>:
   FI816<_func, (outs), (ins brtarget8_mips16:$imm8),
         !strconcat(asmstr, "\t$imm8  # 16 bit inst"), []>;
 
+// The immediate of the 16-bit addiu sp, imm is in doublewords.
+def simm11_lsl3_mips16 : Operand<i32> {
+  let EncoderMethod = "getMips16SImm8Lsl3Value";
+}
+
 class FI816_SP_ins<bits<3> _func, string asmstr>:
-  FI816_ins_base<_func, asmstr, "\t$$sp, $imm8 # 16 bit inst">;
+  FI816<_func, (outs), (ins simm11_lsl3_mips16:$imm8),
+        !strconcat(asmstr, "\t$$sp, $imm8 # 16 bit inst"), []>;
 
 //
 // RI instruction format
@@ -206,6 +212,19 @@ class FEXT_RRI16_mem_ins<bits<5> op, string asmstr, RegisterClass BaseRC>:
   FEXT_RRI16<op, (outs CPU16Regs:$ry), (ins BaseRC:$rx, simm16:$imm16),
             !strconcat(asmstr, "\t$ry, ${imm16}(${rx})"), []>;
 
+// EXT-RI forms of lw/sw rx, offset(sp) and addiu rx, sp, imm. The base is
+// not encoded; the code emitter switches to the EXT-RRI or EXT-RRI-A form
+// when the base is not $sp.
+class FEXT_RI16_SP_mem_ins<bits<5> op, string asmstr>:
+  FEXT_RI16<op, (outs CPU16Regs:$rx),
+            (ins CPU16RegsPlusSP:$base, simm16:$imm16),
+            !strconcat(asmstr, "\t$rx, ${imm16}(${base})"), []>;
+
+class FEXT_RI16_SP_mem2_ins<bits<5> op, string asmstr>:
+  FEXT_RI16<op, (outs),
+            (ins CPU16Regs:$rx, CPU16RegsPlusSP:$base, simm16:$imm16),
+            !strconcat(asmstr, "\t$rx, ${imm16}(${base})"), []>;
+
 class FEXT_RRI16_mem2_ins<bits<5> op, string asmstr, RegisterClass BaseRC>:
   FEXT_RRI16<op, (outs), (ins CPU16Regs:$ry, BaseRC:$rx, simm16:$imm16),
             !strconcat(asmstr, "\t$ry, ${imm16}(${rx})"), []>;
@@ -330,6 +349,14 @@ class FRxRxRy16_ins<bits<5> f, string asmstr> :
             !strconcat(asmstr, "\t$rz, $ry"),
             []> {
   let Constraints = "$rx = $rz";
+}
+
+// sllv, srav and srlv shift ry by the amount in rx and write ry.
+class FRyRyRx16_ins<bits<5> f, string asmstr> :
+  FRR16<f, (outs CPU16Regs:$rz), (ins CPU16Regs:$ry, CPU16Regs:$rx),
+            !strconcat(asmstr, "\t$rz, $rx"),
+            []> {
+  let Constraints = "$ry = $rz";
 }
 
 let rx=0 in
@@ -508,6 +535,14 @@ let DecoderMethod = "DecodeFIXMEInstruction" in
 let FastISelShouldIgnore = 1 in
 def AddiuRxRyOffMemX16:
   FEXT_RRI_A16_mem_ins<0, "addiu", CPU16RegsPlusSP>;
+
+// Format: ADDIU rx, sp, immediate MIPS16e
+// The form of AddiuRxRyOffMemX16 used when the base is $sp.
+let isCodeGenOnly = 1 in
+def AddiuRxSpImmX16:
+  FEXT_RI16<0b00000, (outs CPU16Regs:$rx),
+            (ins CPU16RegsPlusSP:$base, simm16:$imm16),
+            "addiu\t$rx, $base, $imm16", []>;
 
 //
 
@@ -735,7 +770,7 @@ def JrRa16: FRR16_JALRC_RA_only_ins<0, 0, "jr"> {
   let isReturn=1;
 }
 
-def JrcRa16: FRR16_JALRC_RA_only_ins<1, 1, "jrc"> {
+def JrcRa16: FRR16_JALRC_RA_only_ins<1, 0, "jrc"> {
   let isBranch = 1;
   let isIndirectBranch = 1;
   let isTerminator=1;
@@ -743,7 +778,7 @@ def JrcRa16: FRR16_JALRC_RA_only_ins<1, 1, "jrc"> {
   let isReturn=1;
 }
 
-def JrcRx16: FRR16_JALRC_ins<1, 1, 0, "jrc"> {
+def JrcRx16: FRR16_JALRC_ins<1, 0, 0, "jrc"> {
   let isBranch = 1;
   let isIndirectBranch = 1;
   let isTerminator=1;
@@ -754,7 +789,7 @@ def JrcRx16: FRR16_JALRC_ins<1, 1, 0, "jrc"> {
 // Purpose: Load Byte (Extended)
 // To load a byte from memory as a signed value.
 //
-def LbRxRyOffMemX16: FEXT_RRI16_mem_ins<0b10011, "lb", CPU16Regs>, MayLoad{
+def LbRxRyOffMemX16: FEXT_RRI16_mem_ins<0b10000, "lb", CPU16Regs>, MayLoad{
   let isCodeGenOnly = 1;
 }
 
@@ -773,7 +808,7 @@ def LbuRxRyOffMemX16:
 // Purpose: Load Halfword signed (Extended)
 // To load a halfword from memory as a signed value.
 //
-def LhRxRyOffMemX16: FEXT_RRI16_mem_ins<0b10100, "lh", CPU16Regs>, MayLoad{
+def LhRxRyOffMemX16: FEXT_RRI16_mem_ins<0b10001, "lh", CPU16Regs>, MayLoad{
   let isCodeGenOnly = 1;
 }
 
@@ -783,7 +818,7 @@ def LhRxRyOffMemX16: FEXT_RRI16_mem_ins<0b10100, "lh", CPU16Regs>, MayLoad{
 // To load a halfword from memory as an unsigned value.
 //
 def LhuRxRyOffMemX16:
-  FEXT_RRI16_mem_ins<0b10100, "lhu", CPU16Regs>, MayLoad {
+  FEXT_RRI16_mem_ins<0b10101, "lhu", CPU16Regs>, MayLoad {
   let isCodeGenOnly = 1;
 }
 
@@ -821,7 +856,7 @@ def LwRxRyOffMemX16: FEXT_RRI16_mem_ins<0b10011, "lw", CPU16Regs>, MayLoad{
 let DecoderMethod = "DecodeFIXMEInstruction" in
 // The MIPS16 selector does not yet distinguish all SP-relative forms.
 // Keep CPU16RegsPlusSP here until it can constrain the base to CPUSPReg.
-def LwRxSpImmX16: FEXT_RRI16_mem_ins<0b10010, "lw", CPU16RegsPlusSP>, MayLoad;
+def LwRxSpImmX16: FEXT_RI16_SP_mem_ins<0b10010, "lw">, MayLoad;
 
 def LwRxPcTcp16: FRI16_TCP_ins<0b10110, "lw">, MayLoad;
 
@@ -909,7 +944,7 @@ def MultuRxRyRz16: FMULT16_LO_ins<"multu"> {
 // Purpose: Negate
 // To negate an integer value.
 //
-def NegRxRy16: FUnaryRR16_ins<0b11101, "neg">;
+def NegRxRy16: FUnaryRR16_ins<0b01011, "neg">;
 
 //
 // Format: NOT rx, ry MIPS16e
@@ -1133,7 +1168,7 @@ def SllX16: FEXT_SHIFT16_ins<0b00, "sll">;
 // Purpose: Shift Word Left Logical Variable
 // To execute a left-shift of a word by a variable number of bits.
 //
-def SllvRxRy16 : FRxRxRy16_ins<0b00100, "sllv">;
+def SllvRxRy16 : FRyRyRx16_ins<0b00100, "sllv">;
 
 // Format: SLTI rx, immediate MIPS16e
 // Purpose: Set on Less Than Immediate
@@ -1213,7 +1248,7 @@ def SltuCCRxRy16: FCCRR16_ins<"sltu">;
 // To execute an arithmetic right-shift of a word by a variable
 // number of bits.
 //
-def SravRxRy16: FRxRxRy16_ins<0b00111, "srav">;
+def SravRxRy16: FRyRyRx16_ins<0b00111, "srav">;
 
 
 //
@@ -1231,7 +1266,7 @@ def SraX16: FEXT_SHIFT16_ins<0b11, "sra">;
 // To execute a logical right-shift of a word by a variable
 // number of bits.
 //
-def SrlvRxRy16: FRxRxRy16_ins<0b00110, "srlv">;
+def SrlvRxRy16: FRyRyRx16_ins<0b00110, "srlv">;
 
 
 //
@@ -1263,7 +1298,7 @@ def SwRxRyOffMemX16: FEXT_RRI16_mem2_ins<0b11011, "sw", CPU16Regs>, MayStore;
 // To store an SP-relative word to memory.
 //
 let DecoderMethod = "DecodeFIXMEInstruction" in
-def SwRxSpImmX16: FEXT_RRI16_mem2_ins<0b11010, "sw", CPU16RegsPlusSP>, MayStore;
+def SwRxSpImmX16: FEXT_RI16_SP_mem2_ins<0b11010, "sw">, MayStore;
 
 //
 //
@@ -1358,7 +1393,7 @@ def: Mips16Pat<(brind CPU16Regs:$rs), (JrcRx16 CPU16Regs:$rs)> {
 // Jump and Link (Call)
 let isCall=1, hasDelaySlot=0 in
 def JumpLinkReg16:
-  FRR16_JALRC<0, 0, 0, (outs), (ins CPU16Regs:$rx),
+  FRR16_JALRC<1, 1, 0, (outs), (ins CPU16Regs:$rx),
               "jalrc\t$rx", [(MipsJmpLink CPU16Regs:$rx)]> {
   let Defs = [R31];
 }

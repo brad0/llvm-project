@@ -202,6 +202,21 @@ void MipsMCCodeEmitter::encodeInstruction(const MCInst &MI,
   case Mips::BNVC:
   case Mips::BNVC_MMR6:
     LowerCompactBranch(TmpInst);
+    break;
+  // MIPS16 loads, stores and address computations from a base register: the
+  // $sp forms have their own encodings.
+  case Mips::LwRxSpImmX16:
+    if (TmpInst.getOperand(1).getReg() != Mips::SP)
+      TmpInst.setOpcode(Mips::LwRxRyOffMemX16);
+    break;
+  case Mips::SwRxSpImmX16:
+    if (TmpInst.getOperand(1).getReg() != Mips::SP)
+      TmpInst.setOpcode(Mips::SwRxRyOffMemX16);
+    break;
+  case Mips::AddiuRxRyOffMemX16:
+    if (TmpInst.getOperand(1).getReg() == Mips::SP)
+      TmpInst.setOpcode(Mips::AddiuRxSpImmX16);
+    break;
   }
 
   size_t N = Fixups.size();
@@ -754,6 +769,12 @@ getSImm9AddiuspValue(const MCInst &MI, unsigned OpNo,
   }
 
   return 0;
+}
+
+unsigned MipsMCCodeEmitter::getMips16SImm8Lsl3Value(
+    const MCInst &MI, unsigned OpNo, SmallVectorImpl<MCFixup> &Fixups,
+    const MCSubtargetInfo &STI) const {
+  return (MI.getOperand(OpNo).getImm() >> 3) & 0xff;
 }
 
 unsigned MipsMCCodeEmitter::

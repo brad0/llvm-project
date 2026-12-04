@@ -22,7 +22,7 @@
 ; ENC0: b $BB0_1 # 16 bit inst # encoding: [A,0b00010AAA]
 ; ENC-LABEL: far:
 ; ENC: beqz $5, $BB1_3 # encoding: [0x00,0xf0,0b000AAAAA,0x25]
-; ENC: btnez $BB1_2 # encoding: [0x00,0xf0,0b000AAAAA,0x31]
+; ENC: btnez $BB1_2 # encoding: [0x00,0xf0,0b000AAAAA,0x61]
 
 ;; MIPS16 branch offsets are in halfwords from the next instruction.
 
@@ -56,14 +56,14 @@ j:
 
 ;; At -O2 the loop is too long for the 16-bit branches, so they are extended.
 ;; 0x000: f180 2516  beqz $5, $BB1_3  (0x004 + 406 * 2 = 0x330)
-;; 0x32c: f67f 310c  btnez $BB1_2     (0x330 - 404 * 2 = 0x008)
+;; 0x32c: f67f 610c  btnez $BB1_2     (0x330 - 404 * 2 = 0x008)
 
 ; EB-FAR:     0000 f1802516
-; EB-FAR:     0320 {{.*}} f67f310c
+; EB-FAR:     0320 {{.*}} f67f610c
 ; EB-FAR-NEXT: 0330 {{....}}
 
 ; EL-FAR:     0000 80f11625
-; EL-FAR:     0320 {{.*}} 7ff60c31
+; EL-FAR:     0320 {{.*}} 7ff60c61
 ; EL-FAR-NEXT: 0330 {{....}}
 
 define void @far(ptr %p, i32 %n) "mips16" {

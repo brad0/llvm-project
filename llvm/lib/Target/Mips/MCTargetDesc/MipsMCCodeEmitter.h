@@ -90,6 +90,12 @@ public:
                                 SmallVectorImpl<MCFixup> &Fixups,
                                 const MCSubtargetInfo &STI) const;
 
+  // getMips16SImm8Lsl3Value - Return binary encoding of the immediate of the
+  // 16-bit MIPS16 addiu sp, imm, which is in doublewords.
+  unsigned getMips16SImm8Lsl3Value(const MCInst &MI, unsigned OpNo,
+                                   SmallVectorImpl<MCFixup> &Fixups,
+                                   const MCSubtargetInfo &STI) const;
+
   // getBranchTargetOpValue - Return binary encoding of the branch
   // target operand. If the machine operand requires relocation,
   // record the relocation and return zero.

@@ -65,6 +65,7 @@ def : InstRW<[GenericWriteALU], (instrs ADDIUPC, ALIGN, ALUIPC, AUI,
 
 def : InstRW<[GenericWriteALU], (instrs AddiuRxImmX16, AddiuRxRxImm16,
                                  AddiuRxRxImmX16, AddiuRxRyOffMemX16,
+                                 AddiuRxSpImmX16,
                                  AddiuRxPcImmX16, AddiuSpImm16, AddiuSpImmX16,
                                  AdduRxRyRz16, AndRxRxRy16, CmpRxRy16,
                                  CmpiRxImm16, CmpiRxImmX16, LiRxImm16,
