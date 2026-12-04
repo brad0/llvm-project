@@ -173,9 +173,11 @@ unsigned MipsELFObjectWriter::getRelocType(const MCFixup &Fixup,
       reportError(Fixup.getLoc(),
                   "MIPS16 PC-relative load of a symbol in another section");
       return ELF::R_MIPS_NONE;
+    case Mips::fixup_MIPS16_PC16_S1:
+      return ELF::R_MIPS16_PC16_S1;
     case Mips::fixup_MIPS16_PC11_S1:
     case Mips::fixup_MIPS16_PC8_S1:
-    case Mips::fixup_MIPS16_PC16_S1:
+      // Only the extended branches have a relocation.
       reportError(Fixup.getLoc(),
                   "MIPS16 branch to a symbol in another section");
       return ELF::R_MIPS_NONE;
@@ -565,8 +567,9 @@ bool MipsELFObjectWriter::needsRelocateWithSymbol(const MCValue &V,
     return true;
 
   // jal needs the symbol, so that the linker knows whether the target is
-  // MIPS16 code (jal) or not (jalx).
+  // MIPS16 code (jal) or not (jalx). Branches keep it too, like GNU as.
   case ELF::R_MIPS16_26:
+  case ELF::R_MIPS16_PC16_S1:
     return true;
   case ELF::R_MIPS16_GPREL:
     return false;
