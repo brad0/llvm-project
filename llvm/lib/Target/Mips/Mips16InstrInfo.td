@@ -187,6 +187,7 @@ def Mips16BrTarget8AsmOperand
 
 class BrTargetMips16<int Bits> : Operand<OtherVT> {
   let EncoderMethod = "getMips16BranchTarget" # Bits # "OpValue";
+  let DecoderMethod = "DecodeMips16BranchTarget<" # Bits # ">";
   let OperandType = "OPERAND_PCREL";
   let PrintMethod = "printBranchOperand";
   let ParserMatchClass =
@@ -199,6 +200,7 @@ def brtarget16_mips16 : BrTargetMips16<16>;
 // The target of jal and jalx.
 def jmptarget_mips16 : Operand<OtherVT> {
   let EncoderMethod = "getMips16JumpTargetOpValue";
+  let DecoderMethod = "DecodeMips16JumpTarget";
   let OperandNamespace = "MipsII";
   let OperandType = "OPERAND_JUMP_TARGET";
   let ParserMatchClass = MipsJumpTargetAsmOperand;
@@ -389,12 +391,16 @@ class FEXT_RRI16_mem_ins<bits<5> op, string asmstr>:
 class FEXT_RI16_SP_mem_ins<bits<5> op, string asmstr>:
   FEXT_RI16<op, (outs CPU16RegsOpnd:$rx),
             (ins SPBase16Opnd:$base, mem16_simm16:$imm16),
-            !strconcat(asmstr, "\t$rx, ${imm16}(${base})"), []>;
+            !strconcat(asmstr, "\t$rx, ${imm16}(${base})"), []> {
+  bits<0> base;
+}
 
 class FEXT_RI16_SP_mem2_ins<bits<5> op, string asmstr>:
   FEXT_RI16<op, (outs),
             (ins CPU16RegsOpnd:$rx, SPBase16Opnd:$base, mem16_simm16:$imm16),
-            !strconcat(asmstr, "\t$rx, ${imm16}(${base})"), []>;
+            !strconcat(asmstr, "\t$rx, ${imm16}(${base})"), []> {
+  bits<0> base;
+}
 
 class FEXT_RRI16_mem2_ins<bits<5> op, string asmstr>:
   FEXT_RRI16<op, (outs),
@@ -711,7 +717,6 @@ def AddiuRxRxImmX16: FEXT_2RI16_ins<0b01001, "addiu">,
   let isCodeGenOnly = 1;
 }
 
-let DecoderMethod = "DecodeFIXMEInstruction" in
 let FastISelShouldIgnore = 1 in
 def AddiuRxRyOffMemX16:
   FEXT_RRI_A16_mem_ins<0, "addiu">;
@@ -728,11 +733,15 @@ def AddiuRyRxImm16:
 def AddiuRxSpImm16:
   FRI16<0b00000, (outs CPU16RegsOpnd:$rx),
         (ins SPBase16Opnd:$base, uimm8_lsl2_mips16:$imm8),
-        "addiu\t$rx, $base, $imm8", []>;
+        "addiu\t$rx, $base, $imm8", []> {
+  bits<0> base;
+}
 def AddiuRxSpImmX16:
   FEXT_RI16<0b00000, (outs CPU16RegsOpnd:$rx),
             (ins SPBase16Opnd:$base, simm16:$imm16),
-            "addiu\t$rx, $base, $imm16", []>;
+            "addiu\t$rx, $base, $imm16", []> {
+  bits<0> base;
+}
 
 //
 
@@ -1065,8 +1074,9 @@ def LwRxRyOffMemX16: FEXT_RRI16_mem_ins<0b10011, "lw">, MayLoad;
 def LwRxSpImm16:
   FRI16<0b10010, (outs CPU16RegsOpnd:$rx),
         (ins SPBase16Opnd:$base, mem16_uimm8_lsl2:$imm8),
-        "lw\t$rx, ${imm8}(${base})", []>, MayLoad;
-let DecoderMethod = "DecodeFIXMEInstruction" in
+        "lw\t$rx, ${imm8}(${base})", []>, MayLoad {
+  bits<0> base;
+}
 def LwRxSpImmX16: FEXT_RI16_SP_mem_ins<0b10010, "lw">, MayLoad;
 
 def LwRxPcTcp16: FRI16_TCP_ins<0b10110, "lw">, MayLoad;
@@ -1226,7 +1236,6 @@ def SaveX16:
 // Purpose: Store Byte (Extended)
 // To store a byte to memory.
 //
-let DecoderMethod = "DecodeFIXMEInstruction" in
 def SbRxRyOffMemX16:
   FEXT_RRI16_mem2_ins<0b11000, "sb">, MayStore;
 def SbRxRyOffMem16: FRRI16_mem2_ins<0b11000, "sb", mem16_uimm5>, MayStore;
@@ -1371,7 +1380,6 @@ def SelTBtneZSltiu: SeliT<"btnez", "sltiu">;
 // Purpose: Store Halfword (Extended)
 // To store a halfword to memory.
 //
-let DecoderMethod = "DecodeFIXMEInstruction" in
 def ShRxRyOffMemX16:
   FEXT_RRI16_mem2_ins<0b11001, "sh">, MayStore;
 def ShRxRyOffMem16: FRRI16_mem2_ins<0b11001, "sh", mem16_uimm5_lsl1>, MayStore;
@@ -1512,7 +1520,6 @@ def SubuRxRyRz16: FRRR16_ins<0b11, "subu">, ArithLogic16Defs<0>;
 // Purpose: Store Word (Extended)
 // To store a word to memory.
 //
-let DecoderMethod = "DecodeFIXMEInstruction" in
 def SwRxRyOffMemX16:
   FEXT_RRI16_mem2_ins<0b11011, "sw">, MayStore;
 def SwRxRyOffMem16: FRRI16_mem2_ins<0b11011, "sw", mem16_uimm5_lsl2>, MayStore;
@@ -1522,22 +1529,27 @@ def SwRxRyOffMem16: FRRI16_mem2_ins<0b11011, "sw", mem16_uimm5_lsl2>, MayStore;
 // Purpose: Store Word rx (SP-Relative)
 // To store an SP-relative word to memory.
 //
-let DecoderMethod = "DecodeFIXMEInstruction" in
 def SwRxSpImmX16: FEXT_RI16_SP_mem2_ins<0b11010, "sw">, MayStore;
 def SwRxSpImm16:
   FRI16<0b11010, (outs),
         (ins CPU16RegsOpnd:$rx, SPBase16Opnd:$base, mem16_uimm8_lsl2:$imm8),
-        "sw\t$rx, ${imm8}(${base})", []>, MayStore;
+        "sw\t$rx, ${imm8}(${base})", []>, MayStore {
+  bits<0> base;
+}
 
 // Format: SW ra, offset(sp) MIPS16e
 // Purpose: Store Word ra (SP-Relative)
 let Uses = [R31] in {
 def SwRaSpImm16:
   FI816<0b010, (outs), (ins SPBase16Opnd:$base, mem16_uimm8_lsl2:$imm8),
-        "sw\t$$ra, ${imm8}(${base})", []>, MayStore;
+        "sw\t$$ra, ${imm8}(${base})", []>, MayStore {
+  bits<0> base;
+}
 def SwRaSpImmX16:
   FEXT_I816<0b010, (outs), (ins SPBase16Opnd:$base, mem16_simm16:$imm16),
-            "sw\t$$ra, ${imm16}(${base})", []>, MayStore;
+            "sw\t$$ra, ${imm16}(${base})", []>, MayStore {
+  bits<0> base;
+}
 }
 
 //

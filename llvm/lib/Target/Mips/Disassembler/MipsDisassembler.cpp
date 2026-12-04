@@ -40,12 +40,18 @@ namespace {
 
 class MipsDisassembler : public MCDisassembler {
   bool IsMicroMips;
+  bool IsMips16;
   bool IsBigEndian;
+
+  DecodeStatus getMips16Instruction(MCInst &Instr, uint64_t &Size,
+                                    ArrayRef<uint8_t> Bytes,
+                                    uint64_t Address) const;
 
 public:
   MipsDisassembler(const MCSubtargetInfo &STI, MCContext &Ctx, bool IsBigEndian)
       : MCDisassembler(STI, Ctx),
         IsMicroMips(STI.hasFeature(Mips::FeatureMicroMips)),
+        IsMips16(STI.hasFeature(Mips::FeatureMips16)),
         IsBigEndian(IsBigEndian) {}
 
   bool hasMips2() const { return STI.hasFeature(Mips::FeatureMips2); }
@@ -860,7 +866,13 @@ static DecodeStatus DecodeCRC(MCInst &MI, InsnType Insn, uint64_t Address,
 static DecodeStatus
 DecodeCPU16RegsRegisterClass(MCInst &Inst, unsigned RegNo, uint64_t Address,
                              const MCDisassembler *Decoder) {
-  return MCDisassembler::Fail;
+  // The 3-bit MIPS16 register numbers are $16, $17 and $2-$7.
+  static const MCPhysReg Regs[] = {Mips::R16, Mips::R17, Mips::R2, Mips::R3,
+                                   Mips::R4,  Mips::R5,  Mips::R6, Mips::R7};
+  if (RegNo > 7)
+    return MCDisassembler::Fail;
+  Inst.addOperand(MCOperand::createReg(Regs[RegNo]));
+  return MCDisassembler::Success;
 }
 
 static DecodeStatus DecodeGPR64RegisterClass(MCInst &Inst, unsigned RegNo,
@@ -1444,13 +1456,24 @@ static DecodeStatus DecodeBlezGroupBranchMMR6(MCInst &MI, InsnType insn,
   return MCDisassembler::Success;
 }
 
-// This instruction does not have a working decoder, and needs to be
-// fixed. This "fixme" function was introduced to keep the backend compiling,
-// while making changes to tablegen code.
-static DecodeStatus DecodeFIXMEInstruction(MCInst &Inst, unsigned Insn,
+// A MIPS16 branch target: a halfword offset from the next instruction, 2
+// bytes on for the 8- and 11-bit offsets of the 16-bit branches and 4 bytes
+// on for the 16-bit offsets of the extended ones. Like the MIPS32
+// branch targets, the immediate is the offset from the branch itself.
+template <unsigned Bits>
+static DecodeStatus DecodeMips16BranchTarget(MCInst &Inst, unsigned Offset,
+                                             uint64_t Address,
+                                             const MCDisassembler *Decoder) {
+  int32_t BranchOffset = SignExtend32<Bits>(Offset) * 2 + (Bits == 16 ? 4 : 2);
+  Inst.addOperand(MCOperand::createImm(BranchOffset));
+  return MCDisassembler::Success;
+}
+
+static DecodeStatus DecodeMips16JumpTarget(MCInst &Inst, unsigned Offset,
                                            uint64_t Address,
                                            const MCDisassembler *Decoder) {
-  return MCDisassembler::Fail;
+  Inst.addOperand(MCOperand::createImm(Offset << 2));
+  return MCDisassembler::Success;
 }
 
 #include "MipsGenDisassemblerTables.inc"
@@ -1511,6 +1534,92 @@ static DecodeStatus readInstruction32(ArrayRef<uint8_t> Bytes, uint64_t Address,
   return MCDisassembler::Success;
 }
 
+/// Decode a MIPS16 save or restore. Their register list and frame size are
+/// put in the order that MipsMCCodeEmitter::getMips16SaveRestoreEncoding
+/// expects: the arguments, $ra, $16, $17, $18-$23 and $30, the frame size
+/// and the statics.
+static DecodeStatus decodeMips16SaveRestore(MCInst &Inst, uint32_t Insn,
+                                            bool Extended) {
+  bool Save = Insn & 0x80;
+  unsigned Frame = Insn & 0xf;
+  unsigned XSRegs = 0, Args = 0, Statics = 0;
+  if (Extended) {
+    XSRegs = (Insn >> 24) & 0x7;
+    Frame |= ((Insn >> 20) & 0xf) << 4;
+    // The aregs field: the number of arguments and statics.
+    static const int8_t NumArgs[16] = {0, 0, 0, 0, 1, 1, 1, 1,
+                                       2, 2, 2, 0, 3, 3, 4, -1};
+    static const int8_t NumStatics[16] = {0, 1, 2, 3, 0, 1, 2, 3,
+                                          0, 1, 2, 4, 0, 1, 0, -1};
+    unsigned ARegs = (Insn >> 16) & 0xf;
+    if (NumArgs[ARegs] < 0)
+      return MCDisassembler::Fail;
+    Args = NumArgs[ARegs];
+    Statics = NumStatics[ARegs];
+    // restore does not restore the arguments.
+    if (!Save && Args)
+      return MCDisassembler::Fail;
+  } else if (Frame == 0) {
+    Frame = 16;
+  }
+
+  static const MCPhysReg ARegs[] = {Mips::R4, Mips::R5, Mips::R6, Mips::R7};
+  static const MCPhysReg XS[] = {Mips::R18, Mips::R19, Mips::R20, Mips::R21,
+                                 Mips::R22, Mips::R23, Mips::R30};
+  Inst.setOpcode(Save ? (Extended ? Mips::SaveX16 : Mips::Save16)
+                      : (Extended ? Mips::RestoreX16 : Mips::Restore16));
+  for (unsigned I = 0; I < Args; ++I)
+    Inst.addOperand(MCOperand::createReg(ARegs[I]));
+  if (Insn & 0x40)
+    Inst.addOperand(MCOperand::createReg(Mips::RA));
+  if (Insn & 0x20)
+    Inst.addOperand(MCOperand::createReg(Mips::R16));
+  if (Insn & 0x10)
+    Inst.addOperand(MCOperand::createReg(Mips::R17));
+  for (unsigned I = 0; I < XSRegs; ++I)
+    Inst.addOperand(MCOperand::createReg(XS[I]));
+  Inst.addOperand(MCOperand::createImm(Frame * 8));
+  for (unsigned I = 4 - Statics; I < 4; ++I)
+    Inst.addOperand(MCOperand::createReg(ARegs[I]));
+  return MCDisassembler::Success;
+}
+
+/// Decode a MIPS16 instruction: a 16-bit instruction, an extended one (the
+/// EXTEND halfword followed by the instruction), or jal/jalx. The halfwords
+/// are in the instruction stream in that order for either endianness.
+DecodeStatus MipsDisassembler::getMips16Instruction(MCInst &Instr,
+                                                    uint64_t &Size,
+                                                    ArrayRef<uint8_t> Bytes,
+                                                    uint64_t Address) const {
+  uint32_t Insn, Second;
+  if (readInstruction16(Bytes, Address, Size, Insn, IsBigEndian) ==
+      MCDisassembler::Fail)
+    return MCDisassembler::Fail;
+
+  unsigned Major = Insn >> 11;
+  bool Extended = Major == 0b11110;
+  if (!Extended && Major != 0b00011) {
+    Size = 2;
+    if ((Insn & 0xff00) == 0x6400)
+      return decodeMips16SaveRestore(Instr, Insn, false);
+    return decodeInstruction(DecoderTableMips1616, Instr, Insn, Address, this,
+                             STI);
+  }
+
+  if (readInstruction16(Bytes.drop_front(2), Address, Size, Second,
+                        IsBigEndian) == MCDisassembler::Fail)
+    return MCDisassembler::Fail;
+  // An EXTEND can not extend another EXTEND or a jal.
+  if (Extended && ((Second >> 11) == 0b11110 || (Second >> 11) == 0b00011))
+    return MCDisassembler::Fail;
+  Insn = Insn << 16 | Second;
+  Size = 4;
+  if (Extended && (Second & 0xff00) == 0x6400)
+    return decodeMips16SaveRestore(Instr, Insn, true);
+  return decodeInstruction(DecoderTableMips1632, Instr, Insn, Address, this,
+                           STI);
+}
+
 DecodeStatus MipsDisassembler::getInstruction(MCInst &Instr, uint64_t &Size,
                                               ArrayRef<uint8_t> Bytes,
                                               uint64_t Address,
@@ -1518,6 +1627,13 @@ DecodeStatus MipsDisassembler::getInstruction(MCInst &Instr, uint64_t &Size,
   uint32_t Insn;
   DecodeStatus Result;
   Size = 0;
+
+  if (IsMips16) {
+    Result = getMips16Instruction(Instr, Size, Bytes, Address);
+    if (Result == MCDisassembler::Fail)
+      Size = 2;
+    return Result;
+  }
 
   if (IsMicroMips) {
     Result = readInstruction16(Bytes, Address, Size, Insn, IsBigEndian);

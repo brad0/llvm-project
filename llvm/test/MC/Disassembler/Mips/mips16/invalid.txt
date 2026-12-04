@@ -1,0 +1,13 @@
+# RUN: llvm-mc --disassemble %s -triple=mips -mcpu=mips32r2 -mattr=+mips16 \
+# RUN:   2>&1 | FileCheck %s
+
+## The aregs value 15 is reserved.
+0xf0 0x0f 0x64 0x80 # CHECK: :[[@LINE]]:1: warning: invalid instruction encoding
+## restore does not restore arguments.
+0xf0 0x04 0x64 0x00 # CHECK: :[[@LINE]]:1: warning: invalid instruction encoding
+## addu can not be extended.
+0xf0 0x00 0xe3 0x89 # CHECK: :[[@LINE]]:1: warning: invalid instruction encoding
+## An EXTEND can not extend a jal or another EXTEND.
+0xf0 0x00 0x18 0x00 0x00 0x00 # CHECK: :[[@LINE]]:1: warning: invalid instruction encoding
+0xf0 0x00 0xf0 0x00 0x65 0x00 # CHECK: :[[@LINE]]:1: warning: invalid instruction encoding
+                              # CHECK: :[[@LINE-1]]:11: warning: invalid instruction encoding
