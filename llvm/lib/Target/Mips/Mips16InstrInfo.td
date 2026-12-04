@@ -16,25 +16,194 @@
 def addr16 : ComplexPattern<iPTR, 2, "selectAddr16", [frameindex]>;
 def addr16sp : ComplexPattern<iPTR, 2, "selectAddr16SP", [frameindex]>;
 
+//===----------------------------------------------------------------------===//
+// Operands
+//===----------------------------------------------------------------------===//
+
+// $2-$7, $16 and $17. A subclass of any GPR, so that move ry, r32 is tried
+// before move r32, rz.
+def CPU16AsmOperand : MipsAsmRegOperand {
+  let Name = "CPU16AsmReg";
+  let PredicateMethod = "isMM16AsmReg";
+  let RenderMethod = "addGPRMM16AsmRegOperands";
+  let SuperClasses = [GPR32AsmOperand];
+}
+def CPU16RegsOpnd : RegisterOperand<CPU16Regs> {
+  let ParserMatchClass = CPU16AsmOperand;
+}
+
+// The rx of the extended addiu ry, rx, imm. CodeGen may use $sp, which the
+// code emitter turns into addiu ry, $sp, imm; the assembler takes the CPU16
+// registers only.
+def CPU16RegsPlusSPOpnd : RegisterOperand<CPU16RegsPlusSP> {
+  let ParserMatchClass = CPU16AsmOperand;
+  let DecoderMethod = "DecodeCPU16RegsRegisterClass";
+}
+
+// The $sp base of the extended SP-relative lw, sw and addiu. It is not
+// encoded. CodeGen may use another base, which the code emitter turns into
+// the general form.
+def SPBase16Opnd : RegisterOperand<CPU16RegsPlusSP> {
+  let ParserMatchClass = MemBaseSPAsmOperand;
+  let DecoderMethod = "DecodeFixedPtrRegister<29>";
+}
+
+// Immediates. The 16-bit instructions take constants only, so that an
+// operand with a symbol selects the extended instruction. The extended
+// instructions take a 16-bit immediate (simm16, uimm16) or an expression with
+// a relocation operator.
+
+// The immediate of the 16-bit addiu $sp, imm is in doublewords.
+def simm11_lsl3_mips16 : Operand<i32> {
+  let EncoderMethod = "getMips16SImm8Lsl3Value";
+  let DecoderMethod = "DecodeSImmWithOffsetAndScale<8, 0, 8>";
+  let ParserMatchClass = ConstantSImm8Lsl3AsmOperandClass;
+}
+
+// The word-scaled immediate of the 16-bit addiu rx, $sp/$pc, imm.
+def uimm8_lsl2_mips16 : Operand<i32> {
+  let EncoderMethod = "getScaledImmOpValue<2>";
+  let DecoderMethod = "DecodeUImmWithOffsetAndScale<8, 0, 4>";
+  let ParserMatchClass = ConstantUImm8Lsl2AsmOperandClass;
+}
+
+// The shift amount of the 16-bit shifts: 1 to 8, with 8 encoded as 0.
+def uimm3_shift_mips16 : Operand<i32> {
+  let EncoderMethod = "getUImm3Mod8Encoding";
+  let DecoderMethod = "DecodePOOL16BEncodedField";
+  let ParserMatchClass = ConstantUImm3Plus1AsmOperandClass;
+}
+
+// Memory offsets. The extended loads and stores take a 16-bit offset or an
+// expression with a relocation operator.
+def Mips16SImmOffset16AsmOperand : AsmOperandClass {
+  let ParserMethod = "parseMemOffsetOperand";
+  let Name = "Mips16SImmOffset16";
+  let SuperClasses = [SImmPtrAsmOperand];
+  let RenderMethod = "addImmOperands";
+  let PredicateMethod = "isSImm<16>";
+  let DiagnosticType = "MemSImm16";
+}
+def mem16_simm16 : Operand<i32> {
+  let ParserMatchClass = Mips16SImmOffset16AsmOperand;
+  let DecoderMethod = "DecodeSImmWithOffsetAndScale<16>";
+  let OperandType = "OPERAND_MEMORY";
+}
+
+// The 16-bit loads and stores take an unsigned 5-bit (8-bit for the
+// SP-relative forms) offset in units of the access size.
+class Mips16UImmOffsetAsmOperand<int Bits, int Shift> : AsmOperandClass {
+  let ParserMethod = "parseMemOffsetOperand";
+  let Name = "Mips16UImmOffset" # Bits # "_" # Shift;
+  let SuperClasses = [Mips16SImmOffset16AsmOperand];
+  let RenderMethod = "addImmOperands";
+  let PredicateMethod = "isScaledUImm<" # Bits # ", " # Shift # ">";
+  let DiagnosticType = !if(!eq(Shift, 0), "MemUImm" # Bits,
+                           "MemUImm" # Bits # "Lsl" # Shift);
+}
+class Mips16UImmOffset<int Bits, int Shift> : Operand<i32> {
+  let EncoderMethod = "getScaledImmOpValue<" # Shift # ">";
+  let DecoderMethod = "DecodeUImmWithOffsetAndScale<" # Bits # ", 0, " #
+                      !shl(1, Shift) # ">";
+  let ParserMatchClass = Mips16UImmOffsetAsmOperand<Bits, Shift>;
+  let OperandType = "OPERAND_MEMORY";
+}
+def mem16_uimm5 : Mips16UImmOffset<5, 0>;
+def mem16_uimm5_lsl1 : Mips16UImmOffset<5, 1>;
+def mem16_uimm5_lsl2 : Mips16UImmOffset<5, 2>;
+def mem16_uimm8_lsl2 : Mips16UImmOffset<8, 2>;
+
 // The PC-relative operand of lw rx, sym: an 8-bit word offset in the 16-bit
-// instruction and a 16-bit byte offset in the extended one.
+// instruction and a 16-bit byte offset in the extended one. It is parsed like
+// a memory offset since lw rx, offset($pc) is the same instruction.
+def Mips16PCRel16AsmOperand : AsmOperandClass {
+  let ParserMethod = "parseMemOffsetOperand";
+  let Name = "Mips16PCRel16";
+  let RenderMethod = "addImmOperands";
+  let PredicateMethod = "isSImm<16>";
+  let DiagnosticType = "SImm16";
+}
+def Mips16PCRel8S2AsmOperand : AsmOperandClass {
+  let ParserMethod = "parseMemOffsetOperand";
+  let Name = "Mips16PCRel8S2";
+  let SuperClasses = [Mips16PCRel16AsmOperand];
+  let RenderMethod = "addImmOperands";
+  let PredicateMethod = "isScaledUImm<8, 2>";
+  let DiagnosticType = "UImm8_Lsl2";
+}
 def pcrel8_s2_mips16 : Operand<i32> {
   let EncoderMethod = "getMips16PCRel8S2OpValue";
+  let DecoderMethod = "DecodeUImmWithOffsetAndScale<8, 0, 4>";
+  let ParserMatchClass = Mips16PCRel8S2AsmOperand;
 }
 def pcrel16 : Operand<i32> {
   let EncoderMethod = "getMips16PCRel16OpValue";
+  let DecoderMethod = "DecodeSImmWithOffsetAndScale<16>";
+  let ParserMatchClass = Mips16PCRel16AsmOperand;
+}
+// The same for addiu rx, $pc, imm, which is not parsed as a memory offset.
+def Mips16PCRel16ImmAsmOperand : AsmOperandClass {
+  let Name = "Mips16PCRel16Imm";
+  let RenderMethod = "addImmOperands";
+  let PredicateMethod = "isSImm<16>";
+  let DiagnosticType = "SImm16";
+}
+def Mips16PCRel8S2ImmAsmOperand : AsmOperandClass {
+  let Name = "Mips16PCRel8S2Imm";
+  let SuperClasses = [Mips16PCRel16ImmAsmOperand];
+  let RenderMethod = "addImmOperands";
+  let PredicateMethod = "isScaledUImm<8, 2>";
+  let DiagnosticType = "UImm8_Lsl2";
+}
+def pcrel8_s2_imm_mips16 : Operand<i32> {
+  let EncoderMethod = "getMips16PCRel8S2OpValue";
+  let DecoderMethod = "DecodeUImmWithOffsetAndScale<8, 0, 4>";
+  let ParserMatchClass = Mips16PCRel8S2ImmAsmOperand;
+}
+def pcrel16_imm_mips16 : Operand<i32> {
+  let EncoderMethod = "getMips16PCRel16OpValue";
+  let DecoderMethod = "DecodeSImmWithOffsetAndScale<16>";
+  let ParserMatchClass = Mips16PCRel16ImmAsmOperand;
 }
 
 // Branch targets: an 11-bit (b) or 8-bit halfword offset from the next
-// instruction, or a 16-bit one in the extended branches.
-class BrTargetMips16<string Bits> : Operand<OtherVT> {
+// instruction, or a 16-bit one in the extended branches. An immediate is a
+// byte offset.
+class Mips16BrTargetAsmOperand<int Bits, list<AsmOperandClass> Supers>
+    : AsmOperandClass {
+  let Name = "Mips16BrTarget" # Bits;
+  let ParserMethod = "parseJumpTarget";
+  let SuperClasses = Supers;
+  let RenderMethod = "addImmOperands";
+  let PredicateMethod = !if(!eq(Bits, 16), "isScaledSImm<16, 1>",
+                            "isConstantScaledSImm<" # Bits # ", 1>");
+  let DiagnosticType = "Mips16BrTarget" # Bits;
+}
+def Mips16BrTarget16AsmOperand : Mips16BrTargetAsmOperand<16, []>;
+def Mips16BrTarget11AsmOperand
+    : Mips16BrTargetAsmOperand<11, [Mips16BrTarget16AsmOperand]>;
+def Mips16BrTarget8AsmOperand
+    : Mips16BrTargetAsmOperand<8, [Mips16BrTarget16AsmOperand]>;
+
+class BrTargetMips16<int Bits> : Operand<OtherVT> {
   let EncoderMethod = "getMips16BranchTarget" # Bits # "OpValue";
   let OperandType = "OPERAND_PCREL";
   let PrintMethod = "printBranchOperand";
+  let ParserMatchClass =
+      !cast<AsmOperandClass>("Mips16BrTarget" # Bits # "AsmOperand");
 }
-def brtarget11_mips16 : BrTargetMips16<"11">;
-def brtarget8_mips16 : BrTargetMips16<"8">;
-def brtarget16_mips16 : BrTargetMips16<"16">;
+def brtarget11_mips16 : BrTargetMips16<11>;
+def brtarget8_mips16 : BrTargetMips16<8>;
+def brtarget16_mips16 : BrTargetMips16<16>;
+
+// The target of jal and jalx.
+def jmptarget_mips16 : Operand<OtherVT> {
+  let EncoderMethod = "getMips16JumpTargetOpValue";
+  let OperandNamespace = "MipsII";
+  let OperandType = "OPERAND_JUMP_TARGET";
+  let ParserMatchClass = MipsJumpTargetAsmOperand;
+  let PrintMethod = "printJumpOperand";
+}
 
 //
 // I-type instruction format
@@ -44,63 +213,48 @@ def brtarget16_mips16 : BrTargetMips16<"16">;
 //
 class FI16_ins<bits<5> op, string asmstr>:
   FI16<op, (outs), (ins brtarget11_mips16:$imm11),
-            !strconcat(asmstr, "\t$imm11 # 16 bit inst"), []>;
+            !strconcat(asmstr, "\t$imm11"), []>;
 
 //
 //
 // I8 instruction format
 //
 
-class FI816_ins_base<bits<3> _func, string asmstr,
-                     string asmstr2>:
-  FI816<_func, (outs), (ins simm16:$imm8), !strconcat(asmstr, asmstr2),
-        []>;
-
 class FI816_ins<bits<3> _func, string asmstr>:
   FI816<_func, (outs), (ins brtarget8_mips16:$imm8),
-        !strconcat(asmstr, "\t$imm8  # 16 bit inst"), []>;
-
-// The immediate of the 16-bit addiu sp, imm is in doublewords.
-def simm11_lsl3_mips16 : Operand<i32> {
-  let EncoderMethod = "getMips16SImm8Lsl3Value";
-}
+        !strconcat(asmstr, "\t$imm8"), []>;
 
 class FI816_SP_ins<bits<3> _func, string asmstr>:
   FI816<_func, (outs), (ins simm11_lsl3_mips16:$imm8),
-        !strconcat(asmstr, "\t$$sp, $imm8 # 16 bit inst"), []>;
+        !strconcat(asmstr, "\t$$sp, $imm8"), []>;
 
 //
 // RI instruction format
 //
 
 
-class FRI16_ins_base<bits<5> op, string asmstr, string asmstr2>:
-  FRI16<op, (outs CPU16Regs:$rx), (ins simm16:$imm8),
-        !strconcat(asmstr, asmstr2), []>;
-
-class FRI16_ins<bits<5> op, string asmstr>:
-  FRI16_ins_base<op, asmstr, "\t$rx, $imm8 \t# 16 bit inst">;
+class FRI16_ins<bits<5> op, string asmstr, Operand Od>:
+  FRI16<op, (outs CPU16RegsOpnd:$rx), (ins Od:$imm8),
+        !strconcat(asmstr, "\t$rx, $imm8"), []>;
 
 class FRI16_TCP_ins<bits<5> _op, string asmstr>:
-  FRI16<_op, (outs CPU16Regs:$rx), (ins pcrel8_s2_mips16:$imm8),
-            !strconcat(asmstr, "\t$rx, $imm8\t# 16 bit inst"), []>;
-
-class FRI16R_ins_base<bits<5> op, string asmstr, string asmstr2>:
-  FRI16<op, (outs), (ins CPU16Regs:$rx, simm16:$imm8),
-        !strconcat(asmstr, asmstr2), []>;
+  FRI16<_op, (outs CPU16RegsOpnd:$rx), (ins pcrel8_s2_mips16:$imm8),
+            !strconcat(asmstr, "\t$rx, $imm8"), []>;
 
 class FRI16R_ins<bits<5> op, string asmstr>:
-  FRI16R_ins_base<op, asmstr, "\t$rx, $imm8 \t# 16 bit inst">;
+  FRI16<op, (outs), (ins CPU16RegsOpnd:$rx, uimm8:$imm8),
+        !strconcat(asmstr, "\t$rx, $imm8"), []>;
 
 class F2RI16_ins<bits<5> _op, string asmstr>:
-  FRI16<_op, (outs CPU16Regs:$rx), (ins CPU16Regs:$rx_, simm16:$imm8),
-        !strconcat(asmstr, "\t$rx, $imm8\t# 16 bit inst"), []> {
+  FRI16<_op, (outs CPU16RegsOpnd:$rx),
+        (ins CPU16RegsOpnd:$rx_, simm8:$imm8),
+        !strconcat(asmstr, "\t$rx, $imm8"), []> {
   let Constraints = "$rx_ = $rx";
 }
 
 class FRI16_B_ins<bits<5> _op, string asmstr>:
-  FRI16<_op, (outs), (ins  CPU16Regs:$rx, brtarget8_mips16:$imm8),
-        !strconcat(asmstr, "\t$rx, $imm8  # 16 bit inst"), []>;
+  FRI16<_op, (outs), (ins CPU16RegsOpnd:$rx, brtarget8_mips16:$imm8),
+        !strconcat(asmstr, "\t$rx, $imm8"), []>;
 //
 // Compare a register and immediate and place result in CC
 // Implicit use of T8
@@ -143,8 +297,8 @@ class FEXT_I16_ins<bits<5> eop, string asmstr> :
 
 class FEXT_I816_ins_base<bits<3> _func, string asmstr,
                          string asmstr2>:
-  FEXT_I816<_func, (outs), (ins simm16:$imm16), !strconcat(asmstr, asmstr2),
-            []>;
+  FEXT_I816<_func, (outs), (ins simm16:$imm16),
+            !strconcat(asmstr, asmstr2), []>;
 
 class FEXT_I816_ins<bits<3> _func, string asmstr>:
   FEXT_I816<_func, (outs), (ins brtarget16_mips16:$imm16),
@@ -173,60 +327,78 @@ class FCCRR16_ins<string asmstr> :
 // EXT-RI instruction format
 //
 
-class FEXT_RI16_ins_base<bits<5> _op, string asmstr, string asmstr2>:
-  FEXT_RI16<_op, (outs CPU16Regs:$rx), (ins simm16:$imm16),
-                  !strconcat(asmstr, asmstr2), []>;
+class FEXT_RI16_ins<bits<5> _op, string asmstr, Operand Od>:
+  FEXT_RI16<_op, (outs CPU16RegsOpnd:$rx), (ins Od:$imm16),
+                  !strconcat(asmstr, "\t$rx, $imm16"), []>;
 
-class FEXT_RI16_ins<bits<5> _op, string asmstr>:
-  FEXT_RI16_ins_base<_op, asmstr, "\t$rx, $imm16">;
-
-class FEXT_RI16R_ins_base<bits<5> _op, string asmstr, string asmstr2>:
-  FEXT_RI16<_op, (outs ), (ins CPU16Regs:$rx, simm16:$imm16),
-                  !strconcat(asmstr, asmstr2), []>;
-
-class FEXT_RI16R_ins<bits<5> _op, string asmstr>:
-  FEXT_RI16R_ins_base<_op, asmstr, "\t$rx, $imm16">;
+class FEXT_RI16R_ins<bits<5> _op, string asmstr, Operand Od>:
+  FEXT_RI16<_op, (outs ), (ins CPU16RegsOpnd:$rx, Od:$imm16),
+                  !strconcat(asmstr, "\t$rx, $imm16"), []>;
 
 class FEXT_RI16_PC_ins<bits<5> _op, string asmstr>:
-  FEXT_RI16_ins_base<_op, asmstr, "\t$rx, $$pc, $imm16">;
+  FEXT_RI16<_op, (outs CPU16RegsOpnd:$rx), (ins pcrel16_imm_mips16:$imm16),
+            !strconcat(asmstr, "\t$rx, $$pc, $imm16"), []>;
 
 class FEXT_RI16_B_ins<bits<5> _op, string asmstr>:
-  FEXT_RI16<_op, (outs), (ins  CPU16Regs:$rx, brtarget16_mips16:$imm16),
+  FEXT_RI16<_op, (outs), (ins CPU16RegsOpnd:$rx, brtarget16_mips16:$imm16),
             !strconcat(asmstr, "\t$rx, $imm16"), []>;
 
 class FEXT_RI16_TCP_ins<bits<5> _op, string asmstr>:
-  FEXT_RI16<_op, (outs CPU16Regs:$rx), (ins pcrel16:$imm16),
+  FEXT_RI16<_op, (outs CPU16RegsOpnd:$rx), (ins pcrel16:$imm16),
             !strconcat(asmstr, "\t$rx, $imm16"), []>;
 
 class FEXT_2RI16_ins<bits<5> _op, string asmstr>:
-  FEXT_RI16<_op, (outs CPU16Regs:$rx), (ins CPU16Regs:$rx_, simm16:$imm16),
+  FEXT_RI16<_op, (outs CPU16RegsOpnd:$rx),
+            (ins CPU16RegsOpnd:$rx_, simm16:$imm16),
             !strconcat(asmstr, "\t$rx, $imm16"), []> {
   let Constraints = "$rx_ = $rx";
 }
 
 //
+// RRI instruction format
+//
+class FRRI16_mem_ins<bits<5> op, string asmstr, Operand Off>:
+  FRRI16<op, (outs CPU16RegsOpnd:$ry), (ins CPU16RegsOpnd:$rx, Off:$imm5),
+         !strconcat(asmstr, "\t$ry, ${imm5}(${rx})"), []>;
+
+class FRRI16_mem2_ins<bits<5> op, string asmstr, Operand Off>:
+  FRRI16<op, (outs),
+         (ins CPU16RegsOpnd:$ry, CPU16RegsOpnd:$rx, Off:$imm5),
+         !strconcat(asmstr, "\t$ry, ${imm5}(${rx})"), []>;
+
+//
+// SHIFT instruction format
+//
+class FSHIFT16_ins<bits<2> _f, string asmstr>:
+  FSHIFT16<_f, (outs CPU16RegsOpnd:$rx),
+           (ins CPU16RegsOpnd:$ry, uimm3_shift_mips16:$sa),
+           !strconcat(asmstr, "\t$rx, $ry, $sa"), []>;
+
+//
 // EXT-RRI instruction format
 //
 
-class FEXT_RRI16_mem_ins<bits<5> op, string asmstr, RegisterClass BaseRC>:
-  FEXT_RRI16<op, (outs CPU16Regs:$ry), (ins BaseRC:$rx, simm16:$imm16),
+class FEXT_RRI16_mem_ins<bits<5> op, string asmstr>:
+  FEXT_RRI16<op, (outs CPU16RegsOpnd:$ry),
+            (ins CPU16RegsOpnd:$rx, mem16_simm16:$imm16),
             !strconcat(asmstr, "\t$ry, ${imm16}(${rx})"), []>;
 
 // EXT-RI forms of lw/sw rx, offset(sp) and addiu rx, sp, imm. The base is
 // not encoded; the code emitter switches to the EXT-RRI or EXT-RRI-A form
 // when the base is not $sp.
 class FEXT_RI16_SP_mem_ins<bits<5> op, string asmstr>:
-  FEXT_RI16<op, (outs CPU16Regs:$rx),
-            (ins CPU16RegsPlusSP:$base, simm16:$imm16),
+  FEXT_RI16<op, (outs CPU16RegsOpnd:$rx),
+            (ins SPBase16Opnd:$base, mem16_simm16:$imm16),
             !strconcat(asmstr, "\t$rx, ${imm16}(${base})"), []>;
 
 class FEXT_RI16_SP_mem2_ins<bits<5> op, string asmstr>:
   FEXT_RI16<op, (outs),
-            (ins CPU16Regs:$rx, CPU16RegsPlusSP:$base, simm16:$imm16),
+            (ins CPU16RegsOpnd:$rx, SPBase16Opnd:$base, mem16_simm16:$imm16),
             !strconcat(asmstr, "\t$rx, ${imm16}(${base})"), []>;
 
-class FEXT_RRI16_mem2_ins<bits<5> op, string asmstr, RegisterClass BaseRC>:
-  FEXT_RRI16<op, (outs), (ins CPU16Regs:$ry, BaseRC:$rx, simm16:$imm16),
+class FEXT_RRI16_mem2_ins<bits<5> op, string asmstr>:
+  FEXT_RRI16<op, (outs),
+            (ins CPU16RegsOpnd:$ry, CPU16RegsOpnd:$rx, mem16_simm16:$imm16),
             !strconcat(asmstr, "\t$ry, ${imm16}(${rx})"), []>;
 
 //
@@ -234,15 +406,17 @@ class FEXT_RRI16_mem2_ins<bits<5> op, string asmstr, RegisterClass BaseRC>:
 // EXT-RRI-A instruction format
 //
 
-class FEXT_RRI_A16_mem_ins<bits<1> op, string asmstr, RegisterClass BaseRC>:
-  FEXT_RRI_A16<op, (outs CPU16Regs:$ry), (ins BaseRC:$rx, simm16:$imm15),
+class FEXT_RRI_A16_mem_ins<bits<1> op, string asmstr>:
+  FEXT_RRI_A16<op, (outs CPU16RegsOpnd:$ry),
+              (ins CPU16RegsPlusSPOpnd:$rx, simm15:$imm15),
               !strconcat(asmstr, "\t$ry, $rx, $imm15"), []>;
 
 //
 // EXT-SHIFT instruction format
 //
 class FEXT_SHIFT16_ins<bits<2> _f, string asmstr>:
-  FEXT_SHIFT16<_f, (outs CPU16Regs:$rx), (ins CPU16Regs:$ry, uimm5:$sa6),
+  FEXT_SHIFT16<_f, (outs CPU16RegsOpnd:$rx),
+               (ins CPU16RegsOpnd:$ry, uimm5:$sa6),
                !strconcat(asmstr, "\t$rx, $ry, $sa6"), []>;
 
 //
@@ -275,7 +449,7 @@ class FEXT_T8I8I16_ins<string asmstr, string asmstr2>:
 // I8_MOVR32 instruction format (used only by the MOVR32 instructio
 //
 class FI8_MOVR3216_ins<string asmstr>:
-       FI8_MOVR3216<(outs CPU16Regs:$ry), (ins GPR32:$r32),
+       FI8_MOVR3216<(outs CPU16RegsOpnd:$ry), (ins GPR32Opnd:$r32),
        !strconcat(asmstr,  "\t$ry, $r32"), []>;
 
 //
@@ -283,7 +457,7 @@ class FI8_MOVR3216_ins<string asmstr>:
 //
 
 class FI8_MOV32R16_ins<string asmstr>:
-  FI8_MOV32R16<(outs GPR32:$r32), (ins CPU16Regs:$rz),
+  FI8_MOV32R16<(outs GPR32Opnd:$r32), (ins CPU16RegsOpnd:$rz),
                !strconcat(asmstr,  "\t$r32, $rz"), []>;
 
 //
@@ -293,10 +467,8 @@ class FI8_MOV32R16_ins<string asmstr>:
 // MULT
 //
 class FMULT16_ins<bits<5> f, string asmstr> :
-  FRR16<f, (outs), (ins CPU16Regs:$rx, CPU16Regs:$ry),
-        !strconcat(asmstr, "\t$rx, $ry"), []> {
-  let isCodeGenOnly = 1;
-}
+  FRR16<f, (outs), (ins CPU16RegsOpnd:$rx, CPU16RegsOpnd:$ry),
+        !strconcat(asmstr, "\t$rx, $ry"), []>;
 
 //
 // MULT-LO
@@ -312,19 +484,18 @@ class FMULT16_LO_ins<string asmstr> :
 //
 
 class FRR16_ins<bits<5> f, string asmstr> :
-  FRR16<f, (outs CPU16Regs:$rx), (ins CPU16Regs:$ry),
-        !strconcat(asmstr, "\t$rx, $ry"), []> {
-}
+  FRR16<f, (outs CPU16RegsOpnd:$rx), (ins CPU16RegsOpnd:$ry),
+        !strconcat(asmstr, "\t$rx, $ry"), []>;
 
-class FRRBreakNull16_ins<string asmstr> :
-  FRRBreak16<(outs), (ins), asmstr, []> {
-  let Code=0;
+class FRRBreak16_ins<bits<5> f, string asmstr> :
+  FRRBreak16<(outs), (ins uimm6:$Code),
+             !strconcat(asmstr, "\t$Code"), []> {
+  let funct = f;
 }
 
 class FRR16R_ins<bits<5> f, string asmstr> :
-  FRR16<f, (outs), (ins  CPU16Regs:$rx, CPU16Regs:$ry),
-        !strconcat(asmstr, "\t$rx, $ry"), []> {
-}
+  FRR16<f, (outs), (ins CPU16RegsOpnd:$rx, CPU16RegsOpnd:$ry),
+        !strconcat(asmstr, "\t$rx, $ry"), []>;
 
 class FRRTR16_ins<string asmstr> :
   MipsPseudo16<(outs CPU16Regs:$rz), (ins CPU16Regs:$rx, CPU16Regs:$ry),
@@ -334,20 +505,21 @@ class FRRTR16_ins<string asmstr> :
 // maybe refactor but need a $zero as a dummy first parameter
 //
 class FRR16_div_ins<bits<5> f, string asmstr> :
-  FRR16<f, (outs ), (ins CPU16Regs:$rx, CPU16Regs:$ry),
+  FRR16<f, (outs ), (ins CPU16RegsOpnd:$rx, CPU16RegsOpnd:$ry),
         !strconcat(asmstr, "\t$$zero, $rx, $ry"), []> ;
 
 class FUnaryRR16_ins<bits<5> f, string asmstr> :
-  FRR16<f, (outs CPU16Regs:$rx), (ins CPU16Regs:$ry),
+  FRR16<f, (outs CPU16RegsOpnd:$rx), (ins CPU16RegsOpnd:$ry),
         !strconcat(asmstr, "\t$rx, $ry"), []> ;
 
 
 class FRR16_M_ins<bits<5> f, string asmstr> :
-  FRR16<f, (outs CPU16Regs:$rx), (ins),
+  FRR16<f, (outs CPU16RegsOpnd:$rx), (ins),
         !strconcat(asmstr, "\t$rx"), []>;
 
 class FRxRxRy16_ins<bits<5> f, string asmstr> :
-  FRR16<f, (outs CPU16Regs:$rz), (ins CPU16Regs:$rx, CPU16Regs:$ry),
+  FRR16<f, (outs CPU16RegsOpnd:$rz),
+        (ins CPU16RegsOpnd:$rx, CPU16RegsOpnd:$ry),
             !strconcat(asmstr, "\t$rz, $ry"),
             []> {
   let Constraints = "$rx = $rz";
@@ -355,7 +527,8 @@ class FRxRxRy16_ins<bits<5> f, string asmstr> :
 
 // sllv, srav and srlv shift ry by the amount in rx and write ry.
 class FRyRyRx16_ins<bits<5> f, string asmstr> :
-  FRR16<f, (outs CPU16Regs:$rz), (ins CPU16Regs:$ry, CPU16Regs:$rx),
+  FRR16<f, (outs CPU16RegsOpnd:$rz),
+        (ins CPU16RegsOpnd:$ry, CPU16RegsOpnd:$rx),
             !strconcat(asmstr, "\t$rz, $rx"),
             []> {
   let Constraints = "$ry = $rz";
@@ -370,14 +543,15 @@ class FRR16_JALRC_RA_only_ins<bits<1> nd_, bits<1> l_,
 
 class FRR16_JALRC_ins<bits<1> nd, bits<1> l, bits<1> ra,
                       string asmstr>:
-  FRR16_JALRC<nd, l, ra, (outs), (ins CPU16Regs:$rx),
+  FRR16_JALRC<nd, l, ra, (outs), (ins CPU16RegsOpnd:$rx),
               !strconcat(asmstr, "\t$rx"), []> ;
 
 class FRR_SF16_ins
   <bits<5> _funct, bits<3> _subfunc,
     string asmstr>:
-  FRR_SF16<_funct, _subfunc, (outs CPU16Regs:$rx), (ins CPU16Regs:$rx_),
-           !strconcat(asmstr, "\t $rx"),
+  FRR_SF16<_funct, _subfunc, (outs CPU16RegsOpnd:$rx),
+           (ins CPU16RegsOpnd:$rx_),
+           !strconcat(asmstr, "\t$rx"),
            []> {
   let Constraints = "$rx_ = $rx";
   }
@@ -386,7 +560,8 @@ class FRR_SF16_ins
 //
 
 class FRRR16_ins<bits<2> _f, string asmstr> :
-  FRRR16<_f, (outs CPU16Regs:$rz), (ins CPU16Regs:$rx, CPU16Regs:$ry),
+  FRRR16<_f, (outs CPU16RegsOpnd:$rz),
+         (ins CPU16RegsOpnd:$rx, CPU16RegsOpnd:$ry),
          !strconcat(asmstr, "\t$rz, $rx, $ry"), []>;
 
 //
@@ -525,7 +700,7 @@ class MayStore {
 // Purpose: Add Immediate Unsigned Word (2-Operand, Extended)
 // To add a constant to a 32-bit integer.
 //
-def AddiuRxImmX16: FEXT_RI16_ins<0b01001, "addiu">;
+def AddiuRxImmX16: FEXT_RI16_ins<0b01001, "addiu", simm16>;
 
 def AddiuRxRxImm16: F2RI16_ins<0b01001, "addiu">,
   ArithLogic16Defs<0> {
@@ -539,14 +714,24 @@ def AddiuRxRxImmX16: FEXT_2RI16_ins<0b01001, "addiu">,
 let DecoderMethod = "DecodeFIXMEInstruction" in
 let FastISelShouldIgnore = 1 in
 def AddiuRxRyOffMemX16:
-  FEXT_RRI_A16_mem_ins<0, "addiu", CPU16RegsPlusSP>;
+  FEXT_RRI_A16_mem_ins<0, "addiu">;
+
+// Format: ADDIU ry, rx, immediate MIPS16e
+// Purpose: Add Immediate Unsigned Word (3-Operand)
+def AddiuRyRxImm16:
+  FRRI_A16<0, (outs CPU16RegsOpnd:$ry),
+           (ins CPU16RegsOpnd:$rx, simm4:$imm4),
+           "addiu\t$ry, $rx, $imm4", []>;
 
 // Format: ADDIU rx, sp, immediate MIPS16e
 // The form of AddiuRxRyOffMemX16 used when the base is $sp.
-let isCodeGenOnly = 1 in
+def AddiuRxSpImm16:
+  FRI16<0b00000, (outs CPU16RegsOpnd:$rx),
+        (ins SPBase16Opnd:$base, uimm8_lsl2_mips16:$imm8),
+        "addiu\t$rx, $base, $imm8", []>;
 def AddiuRxSpImmX16:
-  FEXT_RI16<0b00000, (outs CPU16Regs:$rx),
-            (ins CPU16RegsPlusSP:$base, simm16:$imm16),
+  FEXT_RI16<0b00000, (outs CPU16RegsOpnd:$rx),
+            (ins SPBase16Opnd:$base, simm16:$imm16),
             "addiu\t$rx, $base, $imm16", []>;
 
 //
@@ -555,6 +740,9 @@ def AddiuRxSpImmX16:
 // Purpose: Add Immediate Unsigned Word (3-Operand, PC-Relative, Extended)
 // To add a constant to the program counter.
 //
+def AddiuRxPcImm16:
+  FRI16<0b00001, (outs CPU16RegsOpnd:$rx), (ins pcrel8_s2_imm_mips16:$imm8),
+        "addiu\t$rx, $$pc, $imm8", []>;
 def AddiuRxPcImmX16: FEXT_RI16_PC_ins<0b00001, "addiu">;
 
 //
@@ -640,7 +828,11 @@ def BnezRxImmX16: FEXT_RI16_B_ins<0b00101, "bnez">, cbranch16;
 // Purpose: Breakpoint
 // To cause a Breakpoint exception.
 
-def Break16: FRRBreakNull16_ins<"break 0">;
+def Break16: FRRBreak16_ins<0b00101, "break">;
+
+// Format: SDBBP immediate MIPS16e
+// Purpose: Software Debug Breakpoint
+def Sdbbp16: FRRBreak16_ins<0b00001, "sdbbp">;
 //
 // Format: BTEQZ offset MIPS16e
 // Purpose: Branch on T Equal to Zero (Extended)
@@ -718,7 +910,7 @@ def CmpiRxImm16: FRI16R_ins<0b01110, "cmpi"> {
 // Purpose: Compare Immediate (Extended)
 // To compare a constant with the contents of a GPR.
 //
-def CmpiRxImmX16: FEXT_RI16R_ins<0b01110, "cmpi"> {
+def CmpiRxImmX16: FEXT_RI16R_ins<0b01110, "cmpi", uimm16_relaxed> {
   let Defs = [R24];
 }
 
@@ -760,13 +952,15 @@ def JalB16 : FJALB16_ins<0b0, "jal">, branch16 {
 }
 
 // The jal that Jal16 and JalB16 are emitted as, followed by a nop.
-def jmptarget_mips16 : Operand<OtherVT> {
-  let EncoderMethod = "getMips16JumpTargetOpValue";
-}
-
-let isCodeGenOnly = 1, isCall = 1, hasDelaySlot = 1, Defs = [R31] in
+let isCall = 1, hasDelaySlot = 1, Defs = [R31] in {
 def JalImm16 : FJAL16<0b0, (outs), (ins jmptarget_mips16:$imm26),
                       "jal\t$imm26", []>;
+
+// Format: JALX target MIPS16e
+// Purpose: Jump and Link Exchange: call a MIPS32 function.
+def JalxImm16 : FJAL16<0b1, (outs), (ins jmptarget_mips16:$imm26),
+                       "jalx\t$imm26", []>;
+}
 
 //
 // Format: JR ra MIPS16e
@@ -792,6 +986,17 @@ def JrcRa16: FRR16_JALRC_RA_only_ins<1, 0, "jrc"> {
   let isReturn=1;
 }
 
+def JrRx16: FRR16_JALRC_ins<0, 0, 0, "jr"> {
+  let isBranch = 1;
+  let isIndirectBranch = 1;
+  let hasDelaySlot = 1;
+  let isTerminator=1;
+  let isBarrier=1;
+}
+
+let isCall = 1, hasDelaySlot = 1, Defs = [R31] in
+def JalrRx16: FRR16_JALRC_ins<0, 1, 0, "jalr">;
+
 def JrcRx16: FRR16_JALRC_ins<1, 0, 0, "jrc"> {
   let isBranch = 1;
   let isIndirectBranch = 1;
@@ -803,52 +1008,46 @@ def JrcRx16: FRR16_JALRC_ins<1, 0, 0, "jrc"> {
 // Purpose: Load Byte (Extended)
 // To load a byte from memory as a signed value.
 //
-def LbRxRyOffMemX16: FEXT_RRI16_mem_ins<0b10000, "lb", CPU16Regs>, MayLoad{
-  let isCodeGenOnly = 1;
-}
+def LbRxRyOffMem16: FRRI16_mem_ins<0b10000, "lb", mem16_uimm5>, MayLoad;
+def LbRxRyOffMemX16: FEXT_RRI16_mem_ins<0b10000, "lb">, MayLoad;
 
 //
 // Format: LBU ry, offset(rx) MIPS16e
 // Purpose: Load Byte Unsigned (Extended)
 // To load a byte from memory as a unsigned value.
 //
-def LbuRxRyOffMemX16:
-  FEXT_RRI16_mem_ins<0b10100, "lbu", CPU16Regs>, MayLoad {
-  let isCodeGenOnly = 1;
-}
+def LbuRxRyOffMem16: FRRI16_mem_ins<0b10100, "lbu", mem16_uimm5>, MayLoad;
+def LbuRxRyOffMemX16: FEXT_RRI16_mem_ins<0b10100, "lbu">, MayLoad;
 
 //
 // Format: LH ry, offset(rx) MIPS16e
 // Purpose: Load Halfword signed (Extended)
 // To load a halfword from memory as a signed value.
 //
-def LhRxRyOffMemX16: FEXT_RRI16_mem_ins<0b10001, "lh", CPU16Regs>, MayLoad{
-  let isCodeGenOnly = 1;
-}
+def LhRxRyOffMem16: FRRI16_mem_ins<0b10001, "lh", mem16_uimm5_lsl1>, MayLoad;
+def LhRxRyOffMemX16: FEXT_RRI16_mem_ins<0b10001, "lh">, MayLoad;
 
 //
 // Format: LHU ry, offset(rx) MIPS16e
 // Purpose: Load Halfword unsigned (Extended)
 // To load a halfword from memory as an unsigned value.
 //
-def LhuRxRyOffMemX16:
-  FEXT_RRI16_mem_ins<0b10101, "lhu", CPU16Regs>, MayLoad {
-  let isCodeGenOnly = 1;
-}
+def LhuRxRyOffMem16: FRRI16_mem_ins<0b10101, "lhu", mem16_uimm5_lsl1>, MayLoad;
+def LhuRxRyOffMemX16: FEXT_RRI16_mem_ins<0b10101, "lhu">, MayLoad;
 
 //
 // Format: LI rx, immediate MIPS16e
 // Purpose: Load Immediate
 // To load a constant into a GPR.
 //
-def LiRxImm16: FRI16_ins<0b01101, "li">;
+def LiRxImm16: FRI16_ins<0b01101, "li", uimm8>;
 
 //
 // Format: LI rx, immediate MIPS16e
 // Purpose: Load Immediate (Extended)
 // To load a constant into a GPR.
 //
-def LiRxImmX16: FEXT_RI16_ins<0b01101, "li">;
+def LiRxImmX16: FEXT_RI16_ins<0b01101, "li", uimm16>;
 
 
 //
@@ -856,17 +1055,18 @@ def LiRxImmX16: FEXT_RI16_ins<0b01101, "li">;
 // Purpose: Load Word (Extended)
 // To load a word from memory as a signed value.
 //
-def LwRxRyOffMemX16: FEXT_RRI16_mem_ins<0b10011, "lw", CPU16Regs>, MayLoad{
-  let isCodeGenOnly = 1;
-}
+def LwRxRyOffMem16: FRRI16_mem_ins<0b10011, "lw", mem16_uimm5_lsl2>, MayLoad;
+def LwRxRyOffMemX16: FEXT_RRI16_mem_ins<0b10011, "lw">, MayLoad;
 
 // Format: LW rx, offset(sp) MIPS16e
 // Purpose: Load Word (SP-Relative, Extended)
 // To load an SP-relative word from memory as a signed value.
 //
+def LwRxSpImm16:
+  FRI16<0b10010, (outs CPU16RegsOpnd:$rx),
+        (ins SPBase16Opnd:$base, mem16_uimm8_lsl2:$imm8),
+        "lw\t$rx, ${imm8}(${base})", []>, MayLoad;
 let DecoderMethod = "DecodeFIXMEInstruction" in
-// The MIPS16 selector does not yet distinguish all SP-relative forms.
-// Keep CPU16RegsPlusSP here until it can constrain the base to CPUSPReg.
 def LwRxSpImmX16: FEXT_RI16_SP_mem_ins<0b10010, "lw">, MayLoad;
 
 def LwRxPcTcp16: FRI16_TCP_ins<0b10110, "lw">, MayLoad;
@@ -1028,7 +1228,8 @@ def SaveX16:
 //
 let DecoderMethod = "DecodeFIXMEInstruction" in
 def SbRxRyOffMemX16:
-  FEXT_RRI16_mem2_ins<0b11000, "sb", CPU16Regs>, MayStore;
+  FEXT_RRI16_mem2_ins<0b11000, "sb">, MayStore;
+def SbRxRyOffMem16: FRRI16_mem2_ins<0b11000, "sb", mem16_uimm5>, MayStore;
 
 //
 // Format: SEB rx MIPS16e
@@ -1045,6 +1246,11 @@ def SebRx16
 //
 def SehRx16
   : FRR_SF16_ins<0b10001, 0b101, "seh">;
+
+// Format: ZEB rx, ZEH rx MIPS16e
+// Purpose: Zero-Extend Byte, Halfword
+def ZebRx16 : FRR_SF16_ins<0b10001, 0b000, "zeb">;
+def ZehRx16 : FRR_SF16_ins<0b10001, 0b001, "zeh">;
 
 //
 // The Sel(T) instructions are pseudos
@@ -1167,13 +1373,15 @@ def SelTBtneZSltiu: SeliT<"btnez", "sltiu">;
 //
 let DecoderMethod = "DecodeFIXMEInstruction" in
 def ShRxRyOffMemX16:
-  FEXT_RRI16_mem2_ins<0b11001, "sh", CPU16Regs>, MayStore;
+  FEXT_RRI16_mem2_ins<0b11001, "sh">, MayStore;
+def ShRxRyOffMem16: FRRI16_mem2_ins<0b11001, "sh", mem16_uimm5_lsl1>, MayStore;
 
 //
 // Format: SLL rx, ry, sa MIPS16e
 // Purpose: Shift Word Left Logical (Extended)
 // To execute a left-shift of a word by a fixed number of bits-0 to 31 bits.
 //
+def Sll16: FSHIFT16_ins<0b00, "sll">;
 def SllX16: FEXT_SHIFT16_ins<0b00, "sll">;
 
 //
@@ -1198,7 +1406,7 @@ def SltiRxImm16: FRI16R_ins<0b01010, "slti"> {
 // To record the result of a less-than comparison with a constant.
 //
 //
-def SltiRxImmX16: FEXT_RI16R_ins<0b01010, "slti"> {
+def SltiRxImmX16: FEXT_RI16R_ins<0b01010, "slti", simm16> {
   let Defs = [R24];
 }
 
@@ -1219,7 +1427,7 @@ def SltiuRxImm16: FRI16R_ins<0b01011, "sltiu"> {
 // To record the result of a less-than comparison with a constant.
 //
 //
-def SltiuRxImmX16: FEXT_RI16R_ins<0b01011, "sltiu"> {
+def SltiuRxImmX16: FEXT_RI16R_ins<0b01011, "sltiu", simm16> {
   let Defs = [R24];
 }
 //
@@ -1270,6 +1478,7 @@ def SravRxRy16: FRyRyRx16_ins<0b00111, "srav">;
 // To execute an arithmetic right-shift of a word by a fixed
 // number of bits-1 to 8 bits.
 //
+def Sra16: FSHIFT16_ins<0b11, "sra">;
 def SraX16: FEXT_SHIFT16_ins<0b11, "sra">;
 
 
@@ -1288,6 +1497,7 @@ def SrlvRxRy16: FRyRyRx16_ins<0b00110, "srlv">;
 // To execute a logical right-shift of a word by a fixed
 // number of bits-1 to 31 bits.
 //
+def Srl16: FSHIFT16_ins<0b10, "srl">;
 def SrlX16: FEXT_SHIFT16_ins<0b10, "srl">;
 
 //
@@ -1303,7 +1513,9 @@ def SubuRxRyRz16: FRRR16_ins<0b11, "subu">, ArithLogic16Defs<0>;
 // To store a word to memory.
 //
 let DecoderMethod = "DecodeFIXMEInstruction" in
-def SwRxRyOffMemX16: FEXT_RRI16_mem2_ins<0b11011, "sw", CPU16Regs>, MayStore;
+def SwRxRyOffMemX16:
+  FEXT_RRI16_mem2_ins<0b11011, "sw">, MayStore;
+def SwRxRyOffMem16: FRRI16_mem2_ins<0b11011, "sw", mem16_uimm5_lsl2>, MayStore;
 
 //
 // Format: SW rx, offset(sp) MIPS16e
@@ -1312,6 +1524,21 @@ def SwRxRyOffMemX16: FEXT_RRI16_mem2_ins<0b11011, "sw", CPU16Regs>, MayStore;
 //
 let DecoderMethod = "DecodeFIXMEInstruction" in
 def SwRxSpImmX16: FEXT_RI16_SP_mem2_ins<0b11010, "sw">, MayStore;
+def SwRxSpImm16:
+  FRI16<0b11010, (outs),
+        (ins CPU16RegsOpnd:$rx, SPBase16Opnd:$base, mem16_uimm8_lsl2:$imm8),
+        "sw\t$rx, ${imm8}(${base})", []>, MayStore;
+
+// Format: SW ra, offset(sp) MIPS16e
+// Purpose: Store Word ra (SP-Relative)
+let Uses = [R31] in {
+def SwRaSpImm16:
+  FI816<0b010, (outs), (ins SPBase16Opnd:$base, mem16_uimm8_lsl2:$imm8),
+        "sw\t$$ra, ${imm8}(${base})", []>, MayStore;
+def SwRaSpImmX16:
+  FEXT_I816<0b010, (outs), (ins SPBase16Opnd:$base, mem16_simm16:$imm16),
+            "sw\t$$ra, ${imm16}(${base})", []>, MayStore;
+}
 
 //
 //
@@ -1406,8 +1633,8 @@ def: Mips16Pat<(brind CPU16Regs:$rs), (JrcRx16 CPU16Regs:$rs)> {
 // Jump and Link (Call)
 let isCall=1, hasDelaySlot=0 in
 def JumpLinkReg16:
-  FRR16_JALRC<1, 1, 0, (outs), (ins CPU16Regs:$rx),
-              "jalrc\t$rx", [(MipsJmpLink CPU16Regs:$rx)]> {
+  FRR16_JALRC<1, 1, 0, (outs), (ins CPU16RegsOpnd:$rx),
+              "jalrc\t$rx", [(MipsJmpLink CPU16RegsOpnd:$rx)]> {
   let Defs = [R31];
 }
 
@@ -1912,7 +2139,7 @@ def : Mips16Pat<(i32 (extloadi16
                       (addr16 CPU16RegsPlusSP:$src_base, iPTR:$src_offset))),
                 (LhuRxRyOffMemX16  $src_base, $src_offset)>;
 
-def: Mips16Pat<(trap), (Break16)>;
+def: Mips16Pat<(trap), (Break16 0)>;
 
 def : Mips16Pat<(sext_inreg CPU16Regs:$val, i8),
                 (SebRx16 CPU16Regs:$val)>;
@@ -1938,5 +2165,94 @@ MipsPseudo16<(outs), (ins cpinst_operand:$instid, cpinst_operand:$cpidx,
 
 // Instruction Aliases
 
-let EncodingPredicates = [InMips16Mode] in
+let EncodingPredicates = [InMips16Mode] in {
 def : MipsInstAlias<"nop", (Move32R16 R0, R16)>;
+def : MipsInstAlias<"break", (Break16 0), 0>;
+def : MipsInstAlias<"sdbbp", (Sdbbp16 0), 0>;
+
+def : MipsInstAlias<"addiu $$sp, $$sp, $imm",
+                    (AddiuSpImm16 simm11_lsl3_mips16:$imm), 0>;
+def : MipsInstAlias<"addiu $$sp, $$sp, $imm",
+                    (AddiuSpImmX16 simm16:$imm), 0>;
+
+// addu with an immediate is addiu.
+def : MipsInstAlias<"addu $ry, $rx, $imm",
+                    (AddiuRyRxImm16 CPU16RegsOpnd:$ry, CPU16RegsOpnd:$rx,
+                                    simm4:$imm), 0>;
+def : MipsInstAlias<"addu $ry, $rx, $imm",
+                    (AddiuRxRyOffMemX16 CPU16RegsOpnd:$ry,
+                                        CPU16RegsPlusSPOpnd:$rx,
+                                        simm15:$imm), 0>;
+def : MipsInstAlias<"addu $rx, $imm",
+                    (AddiuRxRxImm16 CPU16RegsOpnd:$rx, simm8:$imm),
+                    0>;
+def : MipsInstAlias<"addu $rx, $imm",
+                    (AddiuRxImmX16 CPU16RegsOpnd:$rx, simm16:$imm), 0>;
+def : MipsInstAlias<"addu $$sp, $imm",
+                    (AddiuSpImm16 simm11_lsl3_mips16:$imm), 0>;
+def : MipsInstAlias<"addu $$sp, $imm",
+                    (AddiuSpImmX16 simm16:$imm), 0>;
+def : MipsInstAlias<"addu $rx, $base, $imm",
+                    (AddiuRxSpImm16 CPU16RegsOpnd:$rx, SPBase16Opnd:$base,
+                                    uimm8_lsl2_mips16:$imm), 0>;
+def : MipsInstAlias<"addu $rx, $base, $imm",
+                    (AddiuRxSpImmX16 CPU16RegsOpnd:$rx, SPBase16Opnd:$base,
+                                     simm16:$imm), 0>;
+def : MipsInstAlias<"addu $rx, $$pc, $imm",
+                    (AddiuRxPcImm16 CPU16RegsOpnd:$rx,
+                                    pcrel8_s2_imm_mips16:$imm), 0>;
+def : MipsInstAlias<"addu $rx, $$pc, $imm",
+                    (AddiuRxPcImmX16 CPU16RegsOpnd:$rx,
+                                     pcrel16_imm_mips16:$imm), 0>;
+
+// la rx, sym is addiu rx, $pc, sym.
+def : MipsInstAlias<"la $rx, $imm",
+                    (AddiuRxPcImm16 CPU16RegsOpnd:$rx,
+                                    pcrel8_s2_imm_mips16:$imm), 0>;
+def : MipsInstAlias<"la $rx, $imm",
+                    (AddiuRxPcImmX16 CPU16RegsOpnd:$rx,
+                                     pcrel16_imm_mips16:$imm), 0>;
+
+// lw rx, offset($pc) is lw rx, sym with a constant.
+def : MipsInstAlias<"lw $rx, ${imm}( $$pc )",
+                    (LwRxPcTcp16 CPU16RegsOpnd:$rx, pcrel8_s2_mips16:$imm), 0>;
+def : MipsInstAlias<"lw $rx, ${imm}( $$pc )",
+                    (LwRxPcTcpX16 CPU16RegsOpnd:$rx, pcrel16:$imm), 0>;
+
+// cmp, slt and sltu with an immediate.
+def : MipsInstAlias<"cmp $rx, $imm",
+                    (CmpiRxImm16 CPU16RegsOpnd:$rx, uimm8:$imm), 0>;
+def : MipsInstAlias<"cmp $rx, $imm",
+                    (CmpiRxImmX16 CPU16RegsOpnd:$rx,
+                                  uimm16_relaxed:$imm), 0>;
+def : MipsInstAlias<"slt $rx, $imm",
+                    (SltiRxImm16 CPU16RegsOpnd:$rx, uimm8:$imm), 0>;
+def : MipsInstAlias<"slt $rx, $imm",
+                    (SltiRxImmX16 CPU16RegsOpnd:$rx, simm16:$imm), 0>;
+def : MipsInstAlias<"sltu $rx, $imm",
+                    (SltiuRxImm16 CPU16RegsOpnd:$rx, uimm8:$imm), 0>;
+def : MipsInstAlias<"sltu $rx, $imm",
+                    (SltiuRxImmX16 CPU16RegsOpnd:$rx, simm16:$imm), 0>;
+
+// Shifts by a register.
+def : MipsInstAlias<"sll $ry, $rx",
+                    (SllvRxRy16 CPU16RegsOpnd:$ry, CPU16RegsOpnd:$rx), 0>;
+def : MipsInstAlias<"sra $ry, $rx",
+                    (SravRxRy16 CPU16RegsOpnd:$ry, CPU16RegsOpnd:$rx), 0>;
+def : MipsInstAlias<"srl $ry, $rx",
+                    (SrlvRxRy16 CPU16RegsOpnd:$ry, CPU16RegsOpnd:$rx), 0>;
+
+// rem and remu are div and divu.
+def : MipsInstAlias<"rem $$zero, $rx, $ry",
+                    (DivRxRy16 CPU16RegsOpnd:$rx, CPU16RegsOpnd:$ry), 0>;
+def : MipsInstAlias<"remu $$zero, $rx, $ry",
+                    (DivuRxRy16 CPU16RegsOpnd:$rx, CPU16RegsOpnd:$ry), 0>;
+
+// Jumps through a register, with an optional $ra.
+def : MipsInstAlias<"jalr $$ra, $rx", (JalrRx16 CPU16RegsOpnd:$rx), 0>;
+def : MipsInstAlias<"jalrc $$ra, $rx", (JumpLinkReg16 CPU16RegsOpnd:$rx), 0>;
+def : MipsInstAlias<"jal $rx", (JalrRx16 CPU16RegsOpnd:$rx), 0>;
+def : MipsInstAlias<"jal $$ra, $rx", (JalrRx16 CPU16RegsOpnd:$rx), 0>;
+def : MipsInstAlias<"j $rx", (JrRx16 CPU16RegsOpnd:$rx), 0>;
+def : MipsInstAlias<"j $$ra", (JrRa16), 0>;
+}

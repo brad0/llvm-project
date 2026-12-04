@@ -139,6 +139,7 @@ class PseudoSE<dag outs, dag ins, list<dag> pattern> :
 // instruction, while InstAliases can be handled directly by tblgen.
 class MipsAsmPseudoInst<dag outs, dag ins, string asmstr>:
   MipsInst<outs, ins, asmstr, [], Pseudo> {
+  let EncodingPredicates = [NotInMips16Mode];
   let isPseudo = 1;
   let hasNoSchedulingInfo = 1;
   let Pattern = [];

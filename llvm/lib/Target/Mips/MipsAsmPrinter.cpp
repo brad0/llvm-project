@@ -289,8 +289,34 @@ void MipsAsmPrinter::emitInstruction(const MachineInstr *MI) {
 
     MCInst TmpInst0;
     MCInstLowering.Lower(&*I, TmpInst0);
+    if (isMips16ShortForm(TmpInst0.getOpcode()))
+      OutStreamer->AddComment("16 bit inst");
     EmitToStreamer(*OutStreamer, TmpInst0);
   } while ((++I != E) && I->isInsideBundle()); // Delay slot check
+}
+
+// The 16-bit MIPS16 instructions that CodeGen picks over an extended one.
+// They are printed like the extended instructions, so say which one it is.
+bool MipsAsmPrinter::isMips16ShortForm(unsigned Opcode) {
+  switch (Opcode) {
+  case Mips::AddiuRxRxImm16:
+  case Mips::AddiuSpImm16:
+  case Mips::BeqzRxImm16:
+  case Mips::Bimm16:
+  case Mips::BnezRxImm16:
+  case Mips::Bteqz16:
+  case Mips::Btnez16:
+  case Mips::CmpiRxImm16:
+  case Mips::LiRxImm16:
+  case Mips::LwRxPcTcp16:
+  case Mips::Restore16:
+  case Mips::Save16:
+  case Mips::SltiRxImm16:
+  case Mips::SltiuRxImm16:
+    return true;
+  default:
+    return false;
+  }
 }
 
 // A MIPS16 load of a 32-bit constant that the constant islands pass did not
@@ -305,10 +331,12 @@ void MipsAsmPrinter::emitInstruction(const MachineInstr *MI) {
 void MipsAsmPrinter::emitLwConstant32(const MachineInstr &MI) {
   MCSymbol *Const = OutContext.createTempSymbol();
   MCSymbol *After = OutContext.createTempSymbol();
+  OutStreamer->AddComment("16 bit inst");
   EmitToStreamer(*OutStreamer,
                  MCInstBuilder(Mips::LwRxPcTcp16)
                      .addReg(MI.getOperand(0).getReg())
                      .addExpr(MCSymbolRefExpr::create(Const, OutContext)));
+  OutStreamer->AddComment("16 bit inst");
   EmitToStreamer(*OutStreamer,
                  MCInstBuilder(Mips::Bimm16)
                      .addExpr(MCSymbolRefExpr::create(After, OutContext)));
@@ -463,8 +491,10 @@ void MipsAsmPrinter::emitFunctionBodyStart() {
   if (!IsNakedFunction)
     printSavedRegsBitmask();
 
+  // The code has its delay slots filled. MIPS16 code has no $at or macros,
+  // but the jal of a call is followed by its nop.
+  TS.emitDirectiveSetNoReorder();
   if (!Subtarget->inMips16Mode()) {
-    TS.emitDirectiveSetNoReorder();
     TS.emitDirectiveSetNoMacro();
     TS.emitDirectiveSetNoAt();
   }
@@ -481,8 +511,8 @@ void MipsAsmPrinter::emitFunctionBodyEnd() {
   if (!Subtarget->inMips16Mode()) {
     TS.emitDirectiveSetAt();
     TS.emitDirectiveSetMacro();
-    TS.emitDirectiveSetReorder();
   }
+  TS.emitDirectiveSetReorder();
   TS.emitDirectiveEnd(CurrentFnSym->getName());
   // Make sure to terminate any constant pools that were at the end
   // of the function.

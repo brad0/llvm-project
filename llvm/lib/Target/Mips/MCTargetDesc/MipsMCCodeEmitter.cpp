@@ -415,7 +415,9 @@ MipsMCCodeEmitter::getMips16PCRel8S2OpValue(const MCInst &MI, unsigned OpNo,
 }
 
 /// getMips16PCRel16OpValue - Return binary encoding of the PC-relative
-/// operand of an extended MIPS16 lw rx, sym.
+/// operand of an extended MIPS16 lw rx, sym or addiu rx, $pc, sym. An
+/// expression with a relocation operator, like the %lo(_gp_disp) of the PIC
+/// prologue, gets that relocation.
 unsigned
 MipsMCCodeEmitter::getMips16PCRel16OpValue(const MCInst &MI, unsigned OpNo,
                                            SmallVectorImpl<MCFixup> &Fixups,
@@ -423,6 +425,8 @@ MipsMCCodeEmitter::getMips16PCRel16OpValue(const MCInst &MI, unsigned OpNo,
   const MCOperand &MO = MI.getOperand(OpNo);
   if (MO.isImm())
     return MO.getImm();
+  if (const auto *Expr = dyn_cast<MCSpecifierExpr>(MO.getExpr()))
+    return getMips16ExprOpValue(Expr, Fixups);
   addFixup(Fixups, 0, MO.getExpr(), Mips::fixup_MIPS16_PC16);
   return 0;
 }

@@ -440,6 +440,12 @@ class MipsAsmParser : public MCTargetAsmParser, public MipsInstEmitter {
 
   bool parseInternalDirectiveReallowModule();
 
+  bool parseMips16SaveRestore(StringRef Name, SMLoc NameLoc,
+                              OperandVector &Operands);
+  bool emitMips16SaveRestore(SMLoc IDLoc, OperandVector &Operands,
+                             MCStreamer &Out);
+  bool isMnemonicAvailable(StringRef Mnemonic) const;
+
   bool eatComma(StringRef ErrorStr);
 
   int matchCPURegisterName(StringRef Symbol);
@@ -836,6 +842,7 @@ public:
     RegKind_HWRegs = 256, /// HWRegs
     RegKind_COP3 = 512,   /// COP3
     RegKind_COP0 = 1024,  /// COP0
+    RegKind_PC = 2048,    /// $pc (MIPS16 only)
     /// Potentially any (e.g. $1)
     RegKind_Numeric = RegKind_GPR | RegKind_FGR | RegKind_FCC | RegKind_MSA128 |
                       RegKind_MSACtrl | RegKind_COP2 | RegKind_ACC |
@@ -1300,9 +1307,10 @@ public:
   }
 
   bool isReg() const override {
-    // As a special case until we sort out the definition of div/divu, accept
-    // $0/$zero here so that MCK_ZERO works correctly.
-    return isGPRAsmReg() && RegIdx.Index == 0;
+    // A GPR is also a plain register, so that it can match a register named
+    // in an instruction's assembly string, like $zero in div $zero, rs, rt
+    // or $sp and $pc in MIPS16 instructions.
+    return isGPRAsmReg() || isPCAsmReg();
   }
 
   bool isRegIdx() const { return Kind == k_RegisterIndex; }
@@ -1384,6 +1392,12 @@ public:
   }
 
   template <unsigned Bits, unsigned ShiftLeftAmount>
+  bool isConstantScaledSImm() const {
+    return isConstantImm() &&
+           isShiftedInt<Bits, ShiftLeftAmount>(getConstantImm());
+  }
+
+  template <unsigned Bits, unsigned ShiftLeftAmount>
   bool isScaledSImm() const {
     if (isConstantImm() &&
         isShiftedInt<Bits, ShiftLeftAmount>(getConstantImm()))
@@ -1441,11 +1455,12 @@ public:
   }
 
   MCRegister getReg() const override {
-    // As a special case until we sort out the definition of div/divu, accept
-    // $0/$zero here so that MCK_ZERO works correctly.
-    if (Kind == k_RegisterIndex && RegIdx.Index == 0 &&
-        RegIdx.Kind & RegKind_GPR)
-      return getGPR32Reg(); // FIXME: GPR64 too
+    if (isPCAsmReg())
+      return Mips::PC;
+    if (isGPRAsmReg()) {
+      unsigned ClassID = Mips::GPR32RegClassID; // FIXME: GPR64 too
+      return RegIdx.RegInfo->getRegClass(ClassID).getRegister(RegIdx.Index);
+    }
 
     llvm_unreachable("Invalid access!");
     return 0;
@@ -1528,6 +1543,14 @@ public:
   createHWRegsReg(unsigned Index, StringRef Str, const MCRegisterInfo *RegInfo,
                   SMLoc S, SMLoc E, MipsAsmParser &Parser) {
     return CreateReg(Index, Str, RegKind_HWRegs, RegInfo, S, E, Parser);
+  }
+
+  /// Create the MIPS16 $pc.
+  static std::unique_ptr<MipsOperand> createPCReg(StringRef Str,
+                                                  const MCRegisterInfo *RegInfo,
+                                                  SMLoc S, SMLoc E,
+                                                  MipsAsmParser &Parser) {
+    return CreateReg(0, Str, RegKind_PC, RegInfo, S, E, Parser);
   }
 
   /// Create a register that is definitely an FCC.
@@ -1656,6 +1679,8 @@ public:
   bool isHWRegsAsmReg() const {
     return isRegIdx() && RegIdx.Kind & RegKind_HWRegs && RegIdx.Index <= 31;
   }
+
+  bool isPCAsmReg() const { return isRegIdx() && RegIdx.Kind == RegKind_PC; }
 
   bool isCCRAsmReg() const {
     return isRegIdx() && RegIdx.Kind & RegKind_CCR && RegIdx.Index <= 31;
@@ -2238,7 +2263,9 @@ bool MipsAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
     ExpandedJalSym = true;
   }
 
-  if (MCID.mayLoad() || MCID.mayStore()) {
+  // MIPS16 loads and stores are not expanded: their operands are checked when
+  // they are matched.
+  if ((MCID.mayLoad() || MCID.mayStore()) && !inMips16Mode()) {
     // Check the offset of memory operand, if it is a symbol
     // reference or immediate we may have to expand instructions.
     if (needsExpandMemInst(Inst, MCID)) {
@@ -6396,6 +6423,12 @@ bool MipsAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
                                             MCStreamer &Out,
                                             uint64_t &ErrorInfo,
                                             bool MatchingInlineAsm) {
+  if (inMips16Mode()) {
+    StringRef Mnemonic = static_cast<MipsOperand &>(*Operands[0]).getToken();
+    if (Mnemonic == "save" || Mnemonic == "restore")
+      return emitMips16SaveRestore(IDLoc, Operands, Out);
+  }
+
   MCInst Inst;
   unsigned MatchResult =
       MatchInstructionImpl(Operands, Inst, ErrorInfo, MatchingInlineAsm);
@@ -6406,6 +6439,12 @@ bool MipsAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
       return true;
     return false;
   case Match_MissingFeature:
+    // In MIPS16 mode, a MIPS32 instruction may take the operands that the
+    // MIPS16 instruction of the same name does not.
+    if (inMips16Mode() &&
+        isMnemonicAvailable(
+            static_cast<MipsOperand &>(*Operands[0]).getToken()))
+      return Error(IDLoc, "invalid operand for instruction");
     Error(IDLoc, "instruction requires a CPU feature not currently enabled");
     return true;
   case Match_InvalidTiedOperand:
@@ -6460,6 +6499,9 @@ bool MipsAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
   case Match_UImm3_0:
     return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
                  "expected 3-bit unsigned immediate");
+  case Match_UImm3_1:
+    return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
+                 "expected immediate in range 1 .. 8");
   case Match_UImm4_0:
     return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
                  "expected 4-bit unsigned immediate");
@@ -6520,6 +6562,15 @@ bool MipsAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
   case Match_UImm8_0:
     return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
                  "expected 8-bit unsigned immediate");
+  case Match_SImm8_0:
+    return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
+                 "expected 8-bit signed immediate");
+  case Match_UImm8_Lsl2:
+    return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
+                 "expected both 10-bit unsigned immediate and multiple of 4");
+  case Match_SImm8_Lsl3:
+    return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
+                 "expected both 11-bit signed immediate and multiple of 8");
   case Match_UImm10_0:
     return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
                  "expected 10-bit unsigned immediate");
@@ -6529,6 +6580,9 @@ bool MipsAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
   case Match_SImm11_0:
     return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
                  "expected 11-bit signed immediate");
+  case Match_SImm15_0:
+    return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
+                 "expected 15-bit signed immediate");
   case Match_UImm16:
   case Match_UImm16_Relaxed:
   case Match_UImm16_AltRelaxed:
@@ -6584,6 +6638,26 @@ bool MipsAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
   case Match_MemSImmPtr:
     return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
                  "expected memory with 32-bit signed offset");
+  case Match_MemUImm5:
+    return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
+                 "expected memory with 5-bit unsigned offset");
+  case Match_MemUImm5Lsl1:
+    return Error(
+        RefineErrorLoc(IDLoc, Operands, ErrorInfo),
+        "expected memory with 6-bit unsigned offset and multiple of 2");
+  case Match_MemUImm5Lsl2:
+    return Error(
+        RefineErrorLoc(IDLoc, Operands, ErrorInfo),
+        "expected memory with 7-bit unsigned offset and multiple of 4");
+  case Match_MemUImm8Lsl2:
+    return Error(
+        RefineErrorLoc(IDLoc, Operands, ErrorInfo),
+        "expected memory with 10-bit unsigned offset and multiple of 4");
+  case Match_Mips16BrTarget8:
+  case Match_Mips16BrTarget11:
+  case Match_Mips16BrTarget16:
+    return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
+                 "branch target out of range");
   case Match_RequiresPosSizeRange0_32: {
     SMLoc ErrorStart = Operands[3]->getStartLoc();
     SMLoc ErrorEnd = Operands[4]->getEndLoc();
@@ -6948,6 +7022,10 @@ ParseStatus MipsAsmParser::parseMemOffsetOperand(OperandVector &Operands) {
                                                 : ParseStatus::Success;
   }
 
+  // MIPS16 has no $zero base; lw rx, sym is PC-relative.
+  if (inMips16Mode())
+    return ParseStatus::Success;
+
   // A memory address without an explicit base uses $zero.
   // FIXME: GAS can expand arbitrary symbolic addresses. Ideally, a pseudo
   // instruction should handle these instead of supplying a default $zero base.
@@ -7035,6 +7113,14 @@ ParseStatus MipsAsmParser::matchAnyRegisterNameWithoutDollar(
     Operands.push_back(MipsOperand::createGPRReg(
         Index, Identifier, getContext().getRegisterInfo(), S,
         getLexer().getLoc(), *this));
+    return ParseStatus::Success;
+  }
+
+  // MIPS16 instructions can use $pc.
+  if (inMips16Mode() && Identifier == "pc") {
+    Operands.push_back(MipsOperand::createPCReg(Identifier,
+                                                getContext().getRegisterInfo(),
+                                                S, getLexer().getLoc(), *this));
     return ParseStatus::Success;
   }
 
@@ -7398,6 +7484,9 @@ bool MipsAsmParser::parseInstruction(ParseInstructionInfo &Info, StringRef Name,
   // We have reached first instruction, module directive are now forbidden.
   getTargetStreamer().forbidModuleDirective();
 
+  if (inMips16Mode() && (Name == "save" || Name == "restore"))
+    return parseMips16SaveRestore(Name, NameLoc, Operands);
+
   // Check if we have valid mnemonic
   if (!mnemonicIsValid(Name, 0)) {
     FeatureBitset FBS = ComputeAvailableFeatures(getSTI().getFeatureBits());
@@ -7678,6 +7767,146 @@ bool MipsAsmParser::parseSetNoMips16Directive() {
   getTargetStreamer().emitDirectiveSetNoMips16();
   Parser.Lex(); // Consume the EndOfStatement.
   return false;
+}
+
+/// Parse the operands of a MIPS16 save or restore:
+///   [$4[-$7],] [$ra,] [$16[-$23],] [$30,] framesize [, $4-$7]
+/// in any order. $4-$7 before the frame size are saved arguments (save only),
+/// after it they are saved or restored statics. A range like $16-$30 skips
+/// from $23 to $30. The operands are put in the order that
+/// MipsMCCodeEmitter::getMips16SaveRestoreEncoding expects: the arguments,
+/// $ra, $16, $17, $18-$23 and $30, the frame size and the statics.
+bool MipsAsmParser::parseMips16SaveRestore(StringRef Name, SMLoc NameLoc,
+                                           OperandVector &Operands) {
+  MCAsmParser &Parser = getParser();
+  bool Save = Name == "save";
+  unsigned Args = 0, Statics = 0, SRegs = 0;
+  bool RA = false;
+  std::optional<int64_t> FrameSize;
+  SMLoc FrameLoc;
+
+  auto ParseReg = [&](int &Index) -> bool {
+    SMLoc Loc = getLexer().getLoc();
+    SmallVector<std::unique_ptr<MCParsedAsmOperand>, 1> Tmp;
+    if (!parseAnyRegister(Tmp).isSuccess())
+      return Error(Loc, "expected register");
+    auto &Op = static_cast<MipsOperand &>(*Tmp[0]);
+    if (!Op.isGPRAsmReg())
+      return Error(Loc, "expected general purpose register");
+    Index = getContext().getRegisterInfo()->getEncodingValue(Op.getGPR32Reg());
+    return false;
+  };
+
+  if (getLexer().isNot(AsmToken::EndOfStatement)) {
+    do {
+      SMLoc Loc = getLexer().getLoc();
+      if (getLexer().is(AsmToken::Dollar)) {
+        int First, Last;
+        if (ParseReg(First))
+          return true;
+        Last = First;
+        if (parseOptionalToken(AsmToken::Minus) && ParseReg(Last))
+          return true;
+        if (Last < First)
+          return Error(Loc, "invalid register range");
+        for (int Reg = First; Reg <= Last; Reg = Reg == 23 ? 30 : Reg + 1) {
+          if (Reg >= 4 && Reg <= 7) {
+            if (FrameSize)
+              Statics |= 1 << (Reg - 4);
+            else
+              Args |= 1 << (Reg - 4);
+          } else if (Reg >= 16 && Reg <= 23) {
+            SRegs |= 1 << (Reg - 16);
+          } else if (Reg == 30) {
+            SRegs |= 1 << 8;
+          } else if (Reg == 31) {
+            RA = true;
+          } else {
+            return Error(Loc, "invalid register for " + Name);
+          }
+        }
+        continue;
+      }
+      const MCExpr *Expr;
+      int64_t Value;
+      if (Parser.parseExpression(Expr))
+        return true;
+      if (!Expr->evaluateAsAbsolute(Value))
+        return Error(Loc, "expected constant frame size");
+      if (FrameSize)
+        return Error(Loc, "frame size specified twice");
+      FrameSize = Value;
+      FrameLoc = Loc;
+    } while (parseOptionalToken(AsmToken::Comma));
+  }
+  if (getLexer().isNot(AsmToken::EndOfStatement))
+    return Error(getLexer().getLoc(), "unexpected token in argument list");
+
+  // The arguments are $4, $4-$5, ... and the statics are $7, $6-$7, ....
+  if (Args & Statics)
+    return Error(NameLoc, "register saved as both argument and static");
+  if (Args && !Save)
+    return Error(NameLoc, "restore does not restore arguments");
+  if ((Args && !isMask_32(Args)) ||
+      (Statics && (!isShiftedMask_32(Statics) || !(Statics & 8))))
+    return Error(NameLoc, "invalid argument or static register list");
+  // $18-$23 and $30 are saved in that order, starting at $18.
+  if ((SRegs >> 2) && !isMask_32(SRegs >> 2))
+    return Error(NameLoc, "invalid static register list");
+  int64_t Frame = FrameSize.value_or(0);
+  if (Frame < 0 || Frame > 2040 || Frame % 8)
+    return Error(FrameLoc,
+                 "frame size must be a multiple of 8 in range 0 .. 2040");
+
+  const MCRegisterInfo *RI = getContext().getRegisterInfo();
+  auto AddReg = [&](unsigned Index) {
+    Operands.push_back(
+        MipsOperand::createGPRReg(Index, "", RI, NameLoc, NameLoc, *this));
+  };
+  Operands.push_back(MipsOperand::CreateToken(Name, NameLoc, *this));
+  for (unsigned I = 0; I < 4; ++I)
+    if (Args & (1 << I))
+      AddReg(4 + I);
+  if (RA)
+    AddReg(31);
+  for (unsigned I = 0; I < 9; ++I)
+    if (SRegs & (1 << I))
+      AddReg(I == 8 ? 30 : 16 + I);
+  Operands.push_back(MipsOperand::CreateImm(
+      MCConstantExpr::create(Frame, getContext()), NameLoc, NameLoc, *this));
+  for (unsigned I = 0; I < 4; ++I)
+    if (Statics & (1 << I))
+      AddReg(4 + I);
+  return false;
+}
+
+/// Emit a MIPS16 save or restore. The 16-bit form is used when it can
+/// encode the operands: no arguments or statics, no registers other than
+/// $ra, $16 and $17 and a frame size of 8 to 128.
+bool MipsAsmParser::emitMips16SaveRestore(SMLoc IDLoc, OperandVector &Operands,
+                                          MCStreamer &Out) {
+  bool Save = static_cast<MipsOperand &>(*Operands[0]).getToken() == "save";
+  bool Short = true;
+  MCInst Inst;
+  bool SeenFrame = false;
+  for (unsigned I = 1, E = Operands.size(); I != E; ++I) {
+    auto &Op = static_cast<MipsOperand &>(*Operands[I]);
+    if (Op.isImm()) {
+      int64_t FrameSize = Op.getConstantImm();
+      Short &= FrameSize >= 8 && FrameSize <= 128;
+      Inst.addOperand(MCOperand::createImm(FrameSize));
+      SeenFrame = true;
+      continue;
+    }
+    MCRegister Reg = Op.getGPR32Reg();
+    Short &=
+        !SeenFrame && (Reg == Mips::RA || Reg == Mips::R16 || Reg == Mips::R17);
+    Inst.addOperand(MCOperand::createReg(Reg));
+  }
+  Inst.setOpcode(Save ? (Short ? Mips::Save16 : Mips::SaveX16)
+                      : (Short ? Mips::Restore16 : Mips::RestoreX16));
+  Inst.setLoc(IDLoc);
+  return processInstruction(Inst, IDLoc, Out, STI);
 }
 
 bool MipsAsmParser::parseSetFpDirective() {
@@ -9352,6 +9581,18 @@ LLVMInitializeMipsAsmParser() {
 #define GET_MATCHER_IMPLEMENTATION
 #define GET_MNEMONIC_SPELL_CHECKER
 #include "MipsGenAsmMatcher.inc"
+
+/// Return true if an instruction or alias with this mnemonic is available
+/// with the current features.
+bool MipsAsmParser::isMnemonicAvailable(StringRef Mnemonic) const {
+  const FeatureBitset &Available = getAvailableFeatures();
+  auto [First, Last] = std::equal_range(
+      std::begin(MatchTable0), std::end(MatchTable0), Mnemonic, LessOpcode());
+  return std::any_of(First, Last, [&](const MatchEntry &E) {
+    const FeatureBitset &Required = FeatureBitsets[E.RequiredFeaturesIdx];
+    return (Available & Required) == Required;
+  });
+}
 
 bool MipsAsmParser::mnemonicIsValid(StringRef Mnemonic, unsigned VariantID) {
   // Find the appropriate table for this asm variant.

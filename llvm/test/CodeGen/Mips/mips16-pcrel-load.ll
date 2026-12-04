@@ -51,7 +51,8 @@ define i32 @f(i32 %x) "mips16" {
 ;; Only imm[4:0] of the extended form is shown as fixed up.
 ; ENC-LABEL: far:
 ; ENC:       lw $2, $CPI1_0 # encoding: [0x00,0xf0,0b000AAAAA,0xb2]
-; ENC:       lw $2, $CPI1_1 # 16 bit inst # encoding: [A,0xb2]
+; ENC:       lw $2, $CPI1_1 # 16 bit inst
+; ENC-NEXT:  # encoding: [A,0xb2]
 
 define void @far(ptr %p, i32 %x) "mips16" {
   store volatile i32 1075344593, ptr %p

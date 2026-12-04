@@ -554,7 +554,9 @@ class ABI_NOT_N64 {
 class MipsPat<dag pattern, dag result> : Pat<pattern, result>, PredicateControl;
 
 class MipsInstAlias<string Asm, dag Result, bit Emit = 0b1> :
-  InstAlias<Asm, Result, Emit>, PredicateControl;
+  InstAlias<Asm, Result, Emit>, PredicateControl {
+  let EncodingPredicates = [NotInMips16Mode];
+}
 
 class IsCommutable {
   bit isCommutable = 1;
@@ -741,11 +743,13 @@ def SImm16RelaxedAsmOperandClass
 }
 def SImm16AsmOperandClass
     : SImmAsmOperandClass<16, [SImm16RelaxedAsmOperandClass]>;
+def ConstantSImm15AsmOperandClass
+    : ConstantSImmAsmOperandClass<15, [SImm16AsmOperandClass]>;
 def ConstantSImm10Lsl3AsmOperandClass : AsmOperandClass {
   let Name = "SImm10Lsl3";
   let RenderMethod = "addImmOperands";
   let PredicateMethod = "isScaledSImm<10, 3>";
-  let SuperClasses = [SImm16AsmOperandClass];
+  let SuperClasses = [ConstantSImm15AsmOperandClass];
   let DiagnosticType = "SImm10_Lsl3";
 }
 def ConstantSImm10Lsl2AsmOperandClass : AsmOperandClass {
@@ -764,10 +768,24 @@ def ConstantSImm10Lsl1AsmOperandClass : AsmOperandClass {
   let SuperClasses = [ConstantSImm11AsmOperandClass];
   let DiagnosticType = "SImm10_Lsl1";
 }
+def ConstantSImm8Lsl3AsmOperandClass : AsmOperandClass {
+  let Name = "SImm8Lsl3";
+  let RenderMethod = "addImmOperands";
+  let PredicateMethod = "isConstantScaledSImm<8, 3>";
+  let SuperClasses = [ConstantSImm10Lsl1AsmOperandClass];
+  let DiagnosticType = "SImm8_Lsl3";
+}
 def ConstantUImm10AsmOperandClass
-    : ConstantUImmAsmOperandClass<10, [ConstantSImm10Lsl1AsmOperandClass]>;
+    : ConstantUImmAsmOperandClass<10, [ConstantSImm8Lsl3AsmOperandClass]>;
+def ConstantUImm8Lsl2AsmOperandClass : AsmOperandClass {
+  let Name = "UImm8Lsl2";
+  let RenderMethod = "addImmOperands";
+  let PredicateMethod = "isScaledUImm<8, 2>";
+  let SuperClasses = [ConstantUImm10AsmOperandClass];
+  let DiagnosticType = "UImm8_Lsl2";
+}
 def ConstantSImm10AsmOperandClass
-    : ConstantSImmAsmOperandClass<10, [ConstantUImm10AsmOperandClass]>;
+    : ConstantSImmAsmOperandClass<10, [ConstantUImm8Lsl2AsmOperandClass]>;
 def ConstantSImm9AsmOperandClass
     : ConstantSImmAsmOperandClass<9, [ConstantSImm10AsmOperandClass]>;
 def ConstantSImm7Lsl2AsmOperandClass : AsmOperandClass {
@@ -779,8 +797,10 @@ def ConstantSImm7Lsl2AsmOperandClass : AsmOperandClass {
 }
 def ConstantUImm8AsmOperandClass
     : ConstantUImmAsmOperandClass<8, [ConstantSImm7Lsl2AsmOperandClass]>;
+def ConstantSImm8AsmOperandClass
+    : ConstantSImmAsmOperandClass<8, [ConstantUImm8AsmOperandClass]>;
 def ConstantUImm7Sub1AsmOperandClass
-    : ConstantUImmAsmOperandClass<7, [ConstantUImm8AsmOperandClass], -1> {
+    : ConstantUImmAsmOperandClass<7, [ConstantSImm8AsmOperandClass], -1> {
   // Specify the names since the -1 offset causes invalid identifiers otherwise.
   let Name = "UImm7_N1";
   let DiagnosticType = "UImm7_N1";
@@ -840,8 +860,10 @@ def ConstantUImm4AsmOperandClass
     : ConstantUImmAsmOperandClass<4, [ConstantSImm5AsmOperandClass]>;
 def ConstantSImm4AsmOperandClass
     : ConstantSImmAsmOperandClass<4, [ConstantUImm4AsmOperandClass]>;
+def ConstantUImm3Plus1AsmOperandClass
+    : ConstantUImmAsmOperandClass<3, [ConstantSImm4AsmOperandClass], 1>;
 def ConstantUImm3AsmOperandClass
-    : ConstantUImmAsmOperandClass<3, [ConstantSImm4AsmOperandClass]>;
+    : ConstantUImmAsmOperandClass<3, [ConstantUImm3Plus1AsmOperandClass]>;
 def ConstantUImm2Plus1AsmOperandClass
     : ConstantUImmAsmOperandClass<2, [ConstantUImm3AsmOperandClass], 1>;
 def ConstantUImm2AsmOperandClass
@@ -1073,7 +1095,7 @@ foreach I = {1, 2, 3, 4, 5, 6, 8} in
   }
 
 // Signed operands
-foreach I = {4, 5, 6, 9, 10, 11} in
+foreach I = {4, 5, 6, 8, 9, 10, 11, 15} in
   def simm # I : Operand<i32> {
     let DecoderMethod = "DecodeSImmWithOffsetAndScale<" # I # ">";
     let ParserMatchClass =
@@ -1165,6 +1187,18 @@ def MemBase : RegisterOperand<mips_ptr_rc> {
   let ParserMatchClass = PtrRegAsmOperand;
   let DecoderMethod = "DecodePtrRegisterClass";
   let OperandType = "OPERAND_MEMORY";
+}
+
+def MemBaseSPAsmOperand : MipsAsmRegOperand {
+  let Name = "MemBaseSP";
+  let SuperClasses = [PtrRegAsmOperand];
+  let PredicateMethod = "isSPAsmReg";
+  let RenderMethod = "addPtrRegOperands";
+}
+
+def MemBaseSP : RegisterOperand<ptr_sp_rc> {
+  let ParserMatchClass = MemBaseSPAsmOperand;
+  let DecoderMethod = "DecodeFixedPtrRegister<29>";
 }
 
 def AnyOffsetAsmOperand : AsmOperandClass {

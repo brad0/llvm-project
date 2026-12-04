@@ -39,6 +39,10 @@ static bool isMips32r6(const MCSubtargetInfo *STI) {
   return STI->hasFeature(Mips::FeatureMips32r6);
 }
 
+static bool isMips16(const MCSubtargetInfo *STI) {
+  return STI->hasFeature(Mips::FeatureMips16);
+}
+
 MipsTargetStreamer::MipsTargetStreamer(MCStreamer &S)
     : MCTargetStreamer(S), GPReg(Mips::GP), ModuleDirectiveAllowed(true) {
   GPRInfoSet = FPRInfoSet = FrameInfoSet = false;
@@ -299,6 +303,11 @@ void MipsTargetStreamer::emitDSLL(MCRegister DstReg, MCRegister SrcReg,
 
 void MipsTargetStreamer::emitEmptyDelaySlot(bool hasShortDelaySlot, SMLoc IDLoc,
                                             const MCSubtargetInfo *STI) {
+  if (isMips16(STI)) {
+    emitNop(IDLoc, STI);
+    return;
+  }
+
   // The default case of `nop` is `sll $zero, $zero, 0`.
   unsigned Opc = Mips::SLL;
   if (isMicroMips(STI) && hasShortDelaySlot) {
@@ -314,7 +323,10 @@ void MipsTargetStreamer::emitEmptyDelaySlot(bool hasShortDelaySlot, SMLoc IDLoc,
 }
 
 void MipsTargetStreamer::emitNop(SMLoc IDLoc, const MCSubtargetInfo *STI) {
-  if (isMicroMips(STI))
+  // The MIPS16 nop is move $0, $16.
+  if (isMips16(STI))
+    emitRR(Mips::Move32R16, Mips::R0, Mips::R16, IDLoc, STI);
+  else if (isMicroMips(STI))
     emitRR(Mips::MOVE16_MM, Mips::R0, Mips::R0, IDLoc, STI);
   else
     emitRRI(Mips::SLL, Mips::R0, Mips::R0, 0, IDLoc, STI);

@@ -78,23 +78,11 @@ def mem_mm_4_lbu : UImmOffset<4, 0, -1> {
   let DecoderMethod = "DecodeLBU16Offset";
 }
 
-def MemBaseSPAsmOperand : MipsAsmRegOperand {
-  let Name = "MemBaseSP";
-  let SuperClasses = [PtrRegAsmOperand];
-  let PredicateMethod = "isSPAsmReg";
-  let RenderMethod = "addPtrRegOperands";
-}
-
 def MemBaseGPAsmOperand : MipsAsmRegOperand {
   let Name = "MemBaseGP";
   let SuperClasses = [PtrRegAsmOperand];
   let PredicateMethod = "isGPAsmReg";
   let RenderMethod = "addPtrRegOperands";
-}
-
-def MemBaseSP : RegisterOperand<ptr_sp_rc> {
-  let ParserMatchClass = MemBaseSPAsmOperand;
-  let DecoderMethod = "DecodeFixedPtrRegister<29>";
 }
 
 def MemBaseGP : RegisterOperand<ptr_gp_rc> {

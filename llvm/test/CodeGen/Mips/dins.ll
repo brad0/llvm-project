@@ -108,7 +108,6 @@ define i64 @f123(i64 inreg %bufptr.coerce0, i64 inreg %bufptr.coerce1) local_unn
 ; MIPS16-LABEL: f123:
 ; MIPS16:       # %bb.0: # %entry
 ; MIPS16-NEXT:    save 16 # 16 bit inst
-; MIPS16-EMPTY:
 ; MIPS16-NEXT:    .cfi_def_cfa_offset 16
 ; MIPS16-NEXT:    lw $2, 8($sp)
 ; MIPS16-NEXT:    lw $2, 12($sp)
@@ -157,7 +156,6 @@ define i64 @f123(i64 inreg %bufptr.coerce0, i64 inreg %bufptr.coerce1) local_unn
 ; MIPS16-NEXT:    or $3, $2
 ; MIPS16-NEXT:    srl $2, $4, 27
 ; MIPS16-NEXT:    restore 16 # 16 bit inst
-; MIPS16-EMPTY:
 ; MIPS16-NEXT:    jrc $ra
 ; MIPS16-NEXT:    .p2align 2
 ; MIPS16-NEXT:  # %bb.1:
@@ -269,7 +267,6 @@ define i32 @foo(i32 signext %x) {
 ; MIPS16-LABEL: foo:
 ; MIPS16:       # %bb.0: # %entry
 ; MIPS16-NEXT:    save 8 # 16 bit inst
-; MIPS16-EMPTY:
 ; MIPS16-NEXT:    .cfi_def_cfa_offset 8
 ; MIPS16-NEXT:    sw $4, 4($sp)
 ; MIPS16-NEXT:    move $3, $zero
@@ -280,7 +277,6 @@ define i32 @foo(i32 signext %x) {
 ; MIPS16-NEXT:    or $3, $2
 ; MIPS16-NEXT:    sw $3, 4($sp)
 ; MIPS16-NEXT:    restore 8 # 16 bit inst
-; MIPS16-EMPTY:
 ; MIPS16-NEXT:    jrc $ra
 ;
 ; MIPS64R2N32-LABEL: foo:

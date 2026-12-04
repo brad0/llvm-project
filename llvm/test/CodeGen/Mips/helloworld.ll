@@ -19,7 +19,7 @@ entry:
 
 ; SR32: .set nomips16
 ; SR32: .ent main
-; SR-NOT:  .set noreorder
+; SR:      .set noreorder
 ; SR-NOT:  .set nomacro
 ; SR-NOT:  .set noat
 ; SR32:  .set noreorder
@@ -49,7 +49,7 @@ entry:
 
 ;  SR-NOT:  .set at
 ;  SR-NOT:  .set macro
-;  SR-NOT:  .set reorder
+;  SR:      .set reorder
 ;  SR32:  .set at
 ;  SR32:  .set macro
 ;  SR32:  .set reorder

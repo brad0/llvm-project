@@ -31,10 +31,8 @@ define void @s0_s1(ptr %fp, i32 %a, i32 %b) "mips16" {
 
 ;; Frames over 128 bytes need the extended form.
 ; CHECK-LABEL: big:
-; CHECK:      save $ra, 280
-; CHECK-NEXT: # encoding: [0xf0,0x20,0x64,0xc3]
-; CHECK:      restore $ra, 280
-; CHECK-NEXT: # encoding: [0xf0,0x20,0x64,0x43]
+; CHECK:      save $ra, 280 # encoding: [0xf0,0x20,0x64,0xc3]
+; CHECK:      restore $ra, 280 # encoding: [0xf0,0x20,0x64,0x43]
 define void @big(ptr %fp) "mips16" {
   %x = alloca [64 x i32]
   call void %fp(ptr %x)
@@ -43,10 +41,8 @@ define void @big(ptr %fp) "mips16" {
 
 ;; Saving $18 needs the extended form (xsregs = 1).
 ; CHECK-LABEL: s2:
-; CHECK:      save $ra, $18, 24
-; CHECK-NEXT: # encoding: [0xf1,0x00,0x64,0xc3]
-; CHECK:      restore $ra, $18, 24
-; CHECK-NEXT: # encoding: [0xf1,0x00,0x64,0x43]
+; CHECK:      save $ra, $18, 24 # encoding: [0xf1,0x00,0x64,0xc3]
+; CHECK:      restore $ra, $18, 24 # encoding: [0xf1,0x00,0x64,0x43]
 define void @s2(ptr %fp) "mips16" "saveS2" {
   call void %fp(ptr null)
   ret void

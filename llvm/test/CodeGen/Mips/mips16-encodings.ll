@@ -60,8 +60,10 @@ define i32 @frame(ptr %fp, i32 %v) "mips16" {
 ; CHECK-LABEL: dyn:
 ; CHECK: move $16, $sp   # encoding: [0x67,0x1d]
 ; CHECK: move $sp, $4    # encoding: [0x65,0xbc]
-; CHECK: addiu $sp, -16 # 16 bit inst # encoding: [0x63,0xfe]
-; CHECK: addiu $sp, 16 # 16 bit inst # encoding: [0x63,0x02]
+; CHECK: addiu $sp, -16 # 16 bit inst
+; CHECK-NEXT: # encoding: [0x63,0xfe]
+; CHECK: addiu $sp, 16 # 16 bit inst
+; CHECK-NEXT: # encoding: [0x63,0x02]
 define void @dyn(i32 %sz, ptr %fp) "mips16" {
   %a = alloca i32, i32 %sz
   call void %fp(ptr %a)

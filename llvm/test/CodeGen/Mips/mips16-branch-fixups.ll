@@ -18,8 +18,10 @@
 ;; Only the offset bits are shown as fixed up; for the extended branches,
 ;; only imm[4:0].
 ; ENC0-LABEL: diamond:
-; ENC0: bteqz $BB0_2 # 16 bit inst # encoding: [A,0x60]
-; ENC0: b $BB0_1 # 16 bit inst # encoding: [A,0b00010AAA]
+; ENC0: bteqz $BB0_2 # 16 bit inst
+; ENC0-NEXT: # encoding: [A,0x60]
+; ENC0: b $BB0_1 # 16 bit inst
+; ENC0-NEXT: # encoding: [A,0b00010AAA]
 ; ENC-LABEL: far:
 ; ENC: beqz $5, $BB1_3 # encoding: [0x00,0xf0,0b000AAAAA,0x25]
 ; ENC: btnez $BB1_2 # encoding: [0x00,0xf0,0b000AAAAA,0x61]

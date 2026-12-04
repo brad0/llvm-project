@@ -70,6 +70,7 @@ private:
   bool lowerPseudoInstExpansion(const MachineInstr *MI, MCInst &Inst);
 
   void emitLwConstant32(const MachineInstr &MI);
+  static bool isMips16ShortForm(unsigned Opcode);
 
   // Emit PseudoReturn, PseudoReturn64, PseudoIndirectBranch,
   // and PseudoIndirectBranch64 as a JR, JR_MM, JALR, or JALR64 as appropriate
