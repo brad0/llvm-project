@@ -1,0 +1,43 @@
+## In linked output, MIPS16 function symbols have STO_MIPS16 and an odd
+## value. The e_flags need not have EF_MIPS_ARCH_ASE_M16. Code before the
+## first symbol uses the e_flags.
+
+# RUN: yaml2obj %s -o %t
+# RUN: llvm-objdump -d --no-show-raw-insn %t | FileCheck %s
+
+# CHECK:      1000: jr $ra
+# CHECK-NEXT: 1004: addiu $2, $zero, 0x1
+# CHECK-EMPTY:
+# CHECK-NEXT: <m32>:
+# CHECK-NEXT: 1008: jr $ra
+# CHECK-NEXT: 100c: addiu $2, $zero, 0x1
+# CHECK-EMPTY:
+# CHECK-NEXT: <m16>:
+# CHECK-NEXT: 1010: li $2, 0x1
+# CHECK-NEXT: 1012: jrc $ra
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_EXEC
+  Machine: EM_MIPS
+  Flags:   [ EF_MIPS_ARCH_32 ]
+Sections:
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0x1000
+    Content: "0800e003010002240800e00301000224016aa0e8"
+Symbols:
+  - Name:    m32
+    Type:    STT_FUNC
+    Section: .text
+    Value:   0x1008
+    Binding: STB_GLOBAL
+  - Name:    m16
+    Type:    STT_FUNC
+    Section: .text
+    Value:   0x1011
+    Other:   [ STO_MIPS_MIPS16 ]
+    Binding: STB_GLOBAL
