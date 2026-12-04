@@ -275,11 +275,14 @@ using TargetRegisterClass = MCRegisterClass;
     // (add $gp, %gp_rel(sym))
     template <class NodeTy>
     SDValue getAddrGPRel(NodeTy *N, const SDLoc &DL, EVT Ty,
-                         SelectionDAG &DAG, bool IsN64) const {
+                         SelectionDAG &DAG, bool IsN64, bool InMips16) const {
       SDValue GPRel = getTargetNode(N, Ty, DAG, MipsII::MO_GPREL);
+      SDValue GP = DAG.getRegister(IsN64 ? Mips::GP_64 : Mips::GP, Ty);
+      // $gp is not a MIPS16 register, so copy it into one first.
+      if (InMips16)
+        GP = DAG.getCopyFromReg(DAG.getEntryNode(), DL, Mips::GP, Ty);
       return DAG.getNode(
-          ISD::ADD, DL, Ty,
-          DAG.getRegister(IsN64 ? Mips::GP_64 : Mips::GP, Ty),
+          ISD::ADD, DL, Ty, GP,
           DAG.getNode(MipsISD::GPRel, DL, DAG.getVTList(Ty), GPRel));
     }
 

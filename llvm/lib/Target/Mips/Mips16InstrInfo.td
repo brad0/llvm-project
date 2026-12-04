@@ -1879,6 +1879,10 @@ def: SetCC_I16<setult, immSExt16, SltiuCCRxImmX16>;
 def: Mips16Pat<(add CPU16Regs:$hi, (MipsLo tglobaladdr:$lo)),
                (AddiuRxRxImmX16 CPU16Regs:$hi, tglobaladdr:$lo)>;
 
+// Small data: $gp, copied into a MIPS16 register, plus %gp_rel.
+def: Mips16Pat<(add CPU16Regs:$gp, (MipsGPRel tglobaladdr:$in)),
+               (AddiuRxRxImmX16 CPU16Regs:$gp, tglobaladdr:$in)>;
+
 // hi/lo relocs
 def : Mips16Pat<(MipsHi tblockaddress:$in),
                 (SllX16 (LiRxImmX16 tblockaddress:$in), 16)>;
