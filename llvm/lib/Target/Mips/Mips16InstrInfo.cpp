@@ -138,6 +138,28 @@ bool Mips16InstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
   case Mips::RetRA16:
     ExpandRetRA16(MBB, MI, Mips::JrcRa16);
     break;
+  // mult/multu and mflo, and sltu and move from $t8.
+  case Mips::MultRxRyRz16:
+  case Mips::MultuRxRyRz16: {
+    DebugLoc DL = MI.getDebugLoc();
+    unsigned Opc = MI.getOpcode() == Mips::MultRxRyRz16 ? Mips::MultRxRy16
+                                                        : Mips::MultuRxRy16;
+    BuildMI(MBB, MI, DL, get(Opc))
+        .add(MI.getOperand(1))
+        .add(MI.getOperand(2));
+    BuildMI(MBB, MI, DL, get(Mips::Mflo16)).add(MI.getOperand(0));
+    break;
+  }
+  case Mips::SltuRxRyRz16: {
+    DebugLoc DL = MI.getDebugLoc();
+    BuildMI(MBB, MI, DL, get(Mips::SltuRxRy16))
+        .add(MI.getOperand(1))
+        .add(MI.getOperand(2));
+    BuildMI(MBB, MI, DL, get(Mips::MoveR3216))
+        .add(MI.getOperand(0))
+        .addReg(Mips::R24, RegState::Kill);
+    break;
+  }
   }
 
   MBB.erase(MI.getIterator());

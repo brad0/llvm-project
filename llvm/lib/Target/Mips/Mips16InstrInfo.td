@@ -292,9 +292,11 @@ class FI8_MOV32R16_ins<string asmstr>:
 //
 // MULT
 //
-class FMULT16_ins<string asmstr> :
-  MipsPseudo16<(outs), (ins CPU16Regs:$rx, CPU16Regs:$ry),
-               !strconcat(asmstr, "\t$rx, $ry"), []>;
+class FMULT16_ins<bits<5> f, string asmstr> :
+  FRR16<f, (outs), (ins CPU16Regs:$rx, CPU16Regs:$ry),
+        !strconcat(asmstr, "\t$rx, $ry"), []> {
+  let isCodeGenOnly = 1;
+}
 
 //
 // MULT-LO
@@ -477,11 +479,14 @@ class SelT<string op1, string op2>:
 //
 // 32 bit constant
 //
-def Constant32 : MipsPseudo16<(outs), (ins simm32:$imm), "\t.word $imm", []>;
 
+// Placed by the constant islands pass, or emitted by MipsAsmPrinter as
+// lw rx, 1f; b 2f; .align 2; 1: .word imm; 2: (up to 10 bytes).
 def LwConstant32 :
   MipsPseudo16<(outs CPU16Regs:$rx), (ins simm32:$imm, simm32:$constid),
-               "lw\t$rx, 1f\n\tb\t2f\n\t.align\t2\n1: \t.word\t$imm\n2:", []>;
+               "", []> {
+  let Size = 10;
+}
 
 //
 // Some general instruction class info
@@ -836,9 +841,6 @@ def LiRxImm16: FRI16_ins<0b01101, "li">;
 //
 def LiRxImmX16: FEXT_RI16_ins<0b01101, "li">;
 
-def LiRxImmAlignX16: FEXT_RI16_ins<0b01101, ".align 2\n\tli"> {
-  let isCodeGenOnly = 1;
-}
 
 //
 // Format: LW ry, offset(rx) MIPS16e
@@ -905,13 +907,13 @@ def Mflo16: FRR16_M_ins<0b10010, "mflo"> {
 //
 // Pseudo Instruction for mult
 //
-def MultRxRy16:  FMULT16_ins<"mult"> {
+def MultRxRy16:  FMULT16_ins<0b11000, "mult"> {
   let isCommutable = 1;
   let hasSideEffects = 0;
   let Defs = [HI0, LO0];
 }
 
-def MultuRxRy16: FMULT16_ins<"multu"> {
+def MultuRxRy16: FMULT16_ins<0b11001, "multu"> {
   let isCommutable = 1;
   let hasSideEffects = 0;
   let Defs = [HI0, LO0];
@@ -1905,11 +1907,6 @@ def : Mips16Pat<(sext_inreg CPU16Regs:$val, i8),
 def : Mips16Pat<(sext_inreg CPU16Regs:$val, i16),
                 (SehRx16 CPU16Regs:$val)>;
 
-def GotPrologue16:
-  MipsPseudo16<
-    (outs CPU16Regs:$rh, CPU16Regs:$rl),
-    (ins simm16:$immHi, simm16:$immLo),
-    "li\t$rh, $immHi\n\taddiu\t$rl, $$pc, $immLo\n ",[]> ;
 
 // An operand for the CONSTPOOL_ENTRY pseudo-instruction.
 def cpinst_operand : Operand<i32> {

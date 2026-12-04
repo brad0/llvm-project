@@ -5,19 +5,21 @@
 define i32 @main() nounwind {
 entry:
   %call = tail call i32 (ptr, ...) @printf(ptr @.str, i32 1075344593) nounwind
-; 16:	lw	${{[0-9]+}}, 1f
-; 16:	b	2f
-; 16:	.align	2
-; 16: 1: 	.word	1075344593
-; 16: 2:
+; 16:	lw	${{[0-9]+}}, $[[C1:tmp[0-9]+]]
+; 16:	b	$[[A1:tmp[0-9]+]]
+; 16:	.p2align	2
+; 16: $[[C1]]:
+; 16-NEXT: .4byte	1075344593
+; 16-NEXT: $[[A1]]:
 
   %call1 = tail call i32 (ptr, ...) @printf(ptr @.str, i32 -1075344593) nounwind
 
-; 16:	lw	${{[0-9]+}}, 1f
-; 16:	b	2f
-; 16:	.align	2
-; 16: 1: 	.word	-1075344593
-; 16: 2:
+; 16:	lw	${{[0-9]+}}, $[[C2:tmp[0-9]+]]
+; 16:	b	$[[A2:tmp[0-9]+]]
+; 16:	.p2align	2
+; 16: $[[C2]]:
+; 16-NEXT: .4byte	-1075344593
+; 16-NEXT: $[[A2]]:
   ret i32 0
 }
 

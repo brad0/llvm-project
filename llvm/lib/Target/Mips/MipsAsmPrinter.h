@@ -69,6 +69,8 @@ private:
   // tblgen'erated function.
   bool lowerPseudoInstExpansion(const MachineInstr *MI, MCInst &Inst);
 
+  void emitLwConstant32(const MachineInstr &MI);
+
   // Emit PseudoReturn, PseudoReturn64, PseudoIndirectBranch,
   // and PseudoIndirectBranch64 as a JR, JR_MM, JALR, or JALR64 as appropriate
   // for the target.

@@ -267,21 +267,43 @@ void MipsAsmPrinter::emitInstruction(const MachineInstr *MI) {
       continue;
     }
 
-    // The inMips16Mode() test is not permanent.
-    // Some instructions are marked as pseudo right now which
-    // would make the test fail for the wrong reason but
-    // that will be fixed soon. We need this here because we are
-    // removing another test for this situation downstream in the
-    // callchain.
-    //
-    if (I->isPseudo() && !Subtarget->inMips16Mode()
-        && !isLongBranchPseudo(I->getOpcode()))
+    if (I->getOpcode() == Mips::LwConstant32) {
+      emitLwConstant32(*I);
+      continue;
+    }
+
+    if (I->isPseudo() && !isLongBranchPseudo(I->getOpcode()))
       llvm_unreachable("Pseudo opcode found in emitInstruction()");
 
     MCInst TmpInst0;
     MCInstLowering.Lower(&*I, TmpInst0);
     EmitToStreamer(*OutStreamer, TmpInst0);
   } while ((++I != E) && I->isInsideBundle()); // Delay slot check
+}
+
+// A MIPS16 load of a 32-bit constant that the constant islands pass did not
+// place (-mips16-constant-islands=false): load it from right after the
+// instruction and branch over it.
+//
+//   lw rx, 1f
+//   b 2f
+//   .align 2
+// 1: .word imm
+// 2:
+void MipsAsmPrinter::emitLwConstant32(const MachineInstr &MI) {
+  MCSymbol *Const = OutContext.createTempSymbol();
+  MCSymbol *After = OutContext.createTempSymbol();
+  EmitToStreamer(*OutStreamer,
+                 MCInstBuilder(Mips::LwRxPcTcp16)
+                     .addReg(MI.getOperand(0).getReg())
+                     .addExpr(MCSymbolRefExpr::create(Const, OutContext)));
+  EmitToStreamer(*OutStreamer,
+                 MCInstBuilder(Mips::Bimm16)
+                     .addExpr(MCSymbolRefExpr::create(After, OutContext)));
+  OutStreamer->emitValueToAlignment(Align(4));
+  OutStreamer->emitLabel(Const);
+  OutStreamer->emitIntValue(MI.getOperand(1).getImm(), 4);
+  OutStreamer->emitLabel(After);
 }
 
 //===----------------------------------------------------------------------===//

@@ -69,7 +69,7 @@ def : InstRW<[GenericWriteALU], (instrs AddiuRxImmX16, AddiuRxRxImm16,
                                  AddiuRxPcImmX16, AddiuSpImm16, AddiuSpImmX16,
                                  AdduRxRyRz16, AndRxRxRy16, CmpRxRy16,
                                  CmpiRxImm16, CmpiRxImmX16, LiRxImm16,
-                                 LiRxImmX16, LiRxImmAlignX16, Move32R16,
+                                 LiRxImmX16, Move32R16,
                                  MoveR3216, Mfhi16, Mflo16, NegRxRy16,
                                  NotRxRy16, OrRxRxRy16, SebRx16, SehRx16,
                                  SllX16, SllvRxRy16, SltiRxImm16,
@@ -80,8 +80,8 @@ def : InstRW<[GenericWriteALU], (instrs AddiuRxImmX16, AddiuRxRxImm16,
                                  SraX16, SrlvRxRy16, SrlX16, SubuRxRyRz16,
                                  XorRxRxRy16)>;
 
-def : InstRW<[GenericWriteALU], (instrs Constant32, LwConstant32,
-                                 GotPrologue16, CONSTPOOL_ENTRY)>;
+def : InstRW<[GenericWriteALU], (instrs LwConstant32,
+                                 CONSTPOOL_ENTRY)>;
 
 // microMIPS
 // =========
