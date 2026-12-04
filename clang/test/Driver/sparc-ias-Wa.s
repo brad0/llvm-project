@@ -7,12 +7,14 @@
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av8 2>&1 | \
 // RUN:   FileCheck -check-prefix=V8 %s
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparclite 2>&1 | \
-// RUN:   FileCheck -check-prefix=V8 %s
+// RUN:   FileCheck -check-prefixes=V8,SPARCLITE %s
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparclet 2>&1 | \
-// RUN:   FileCheck -check-prefix=V8 %s
+// RUN:   FileCheck -check-prefixes=V8,SPARCLET %s
 // V8: -cc1as
 // V8: "-target-feature" "-v8plus"
 // V8: "-target-feature" "+v8"
+// SPARCLITE: "-target-feature" "+sparclite"
+// SPARCLET: "-target-feature" "+sparclet"
 
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av8plus 2>&1 | \
 // RUN:   FileCheck -check-prefix=V8PLUS %s
