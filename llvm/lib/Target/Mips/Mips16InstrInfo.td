@@ -1671,6 +1671,20 @@ def: Mips16Pat<(i32 (addr16sp CPU16RegsPlusSP:$base, iPTR:$offset)),
                (AddiuRxRyOffMemX16 $base, $offset)>;
 
 
+// The thread pointer. MIPS16 has no rdhwr, so call __mips16_rdhwr, a MIPS32
+// function that copies the thread pointer into $3 and changes no other
+// register. MipsAsmPrinter expands these and emits __mips16_rdhwr.
+let isCall = 1, Defs = [R3, R31], hasSideEffects = 0 in {
+// jalx __mips16_rdhwr; nop
+def Mips16TlsGetTp : MipsPseudo16<(outs), (ins), "", []> {
+  let Size = 6;
+}
+// lw $3, %got(__mips16_rdhwr)($gp); addiu $3, %lo(__mips16_rdhwr); jalrc $3
+def Mips16TlsGetTpPic : MipsPseudo16<(outs), (ins CPU16Regs:$gp), "", []> {
+  let Size = 10;
+}
+}
+
 // Large (>16 bit) immediate loads
 def : Mips16Pat<(i32 imm:$imm), (LwConstant32 imm:$imm, -1)>;
 
@@ -2117,6 +2131,8 @@ def: SetCC_I16<setult, immSExt16, SltiuCCRxImmX16>;
 
 def: Mips16Pat<(add CPU16Regs:$hi, (MipsLo tglobaladdr:$lo)),
                (AddiuRxRxImmX16 CPU16Regs:$hi, tglobaladdr:$lo)>;
+def: Mips16Pat<(add CPU16Regs:$hi, (MipsLo tglobaltlsaddr:$lo)),
+               (AddiuRxRxImmX16 CPU16Regs:$hi, tglobaltlsaddr:$lo)>;
 
 // Small data: $gp, copied into a MIPS16 register, plus %gp_rel.
 def: Mips16Pat<(add CPU16Regs:$gp, (MipsGPRel tglobaladdr:$in)),

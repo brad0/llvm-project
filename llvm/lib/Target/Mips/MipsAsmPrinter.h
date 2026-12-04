@@ -64,6 +64,9 @@ private:
   std::map<const char *, const Mips16HardFloatInfo::FuncSignature *>
       StubsNeeded;
 
+  /// A MIPS16 function reads the thread pointer, so emit __mips16_rdhwr.
+  bool NeedsMips16RdhwrStub = false;
+
   void EmitSled(const MachineInstr &MI, SledKind Kind);
 
   // tblgen'erated function.
@@ -71,6 +74,8 @@ private:
 
   void emitLwConstant32(const MachineInstr &MI);
   static bool isMips16ShortForm(unsigned Opcode);
+  void emitMips16TlsGetTp(const MachineInstr &MI);
+  void emitMips16RdhwrStub();
 
   // Emit PseudoReturn, PseudoReturn64, PseudoIndirectBranch,
   // and PseudoIndirectBranch64 as a JR, JR_MM, JALR, or JALR64 as appropriate

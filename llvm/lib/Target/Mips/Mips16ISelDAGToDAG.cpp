@@ -20,6 +20,7 @@
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/SelectionDAGNodes.h"
+#include "llvm/IR/Intrinsics.h"
 #include "llvm/Target/TargetMachine.h"
 using namespace llvm;
 
@@ -203,6 +204,27 @@ bool Mips16DAGToDAGISel::trySelect(SDNode *Node) {
     MultOpc = (Opcode == ISD::MULHU ? Mips::MultuRxRy16 : Mips::MultRxRy16);
     auto LoHi = selectMULT(Node, MultOpc, DL, NodeTy, false, true);
     ReplaceNode(Node, LoHi.second);
+    return true;
+  }
+
+  // The thread pointer comes from a call to __mips16_rdhwr, in $3.
+  case ISD::INTRINSIC_WO_CHAIN:
+    if (Node->getConstantOperandVal(0) != Intrinsic::thread_pointer)
+      break;
+    [[fallthrough]];
+  case MipsISD::ThreadPointer: {
+    SmallVector<SDValue, 2> Ops;
+    unsigned Opc = Mips::Mips16TlsGetTp;
+    if (TM.isPositionIndependent()) {
+      Opc = Mips::Mips16TlsGetTpPic;
+      Ops.push_back(SDValue(getGlobalBaseReg(), 0));
+    }
+    Ops.push_back(CurDAG->getEntryNode());
+    SDNode *Call =
+        CurDAG->getMachineNode(Opc, DL, MVT::Other, MVT::Glue, Ops);
+    SDValue TP = CurDAG->getCopyFromReg(SDValue(Call, 0), DL, Mips::R3,
+                                        MVT::i32, SDValue(Call, 1));
+    ReplaceNode(Node, TP.getNode());
     return true;
   }
   }

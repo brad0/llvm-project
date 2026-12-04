@@ -272,6 +272,12 @@ void MipsAsmPrinter::emitInstruction(const MachineInstr *MI) {
       continue;
     }
 
+    if (I->getOpcode() == Mips::Mips16TlsGetTp ||
+        I->getOpcode() == Mips::Mips16TlsGetTpPic) {
+      emitMips16TlsGetTp(*I);
+      continue;
+    }
+
     // MIPS16 jal and its delay slot nop.
     if (I->getOpcode() == Mips::Jal16 || I->getOpcode() == Mips::JalB16) {
       MCInst Jal;
@@ -344,6 +350,81 @@ void MipsAsmPrinter::emitLwConstant32(const MachineInstr &MI) {
   OutStreamer->emitLabel(Const);
   OutStreamer->emitIntValue(MI.getOperand(1).getImm(), 4);
   OutStreamer->emitLabel(After);
+}
+
+// Call __mips16_rdhwr, which puts the thread pointer in $3.
+void MipsAsmPrinter::emitMips16TlsGetTp(const MachineInstr &MI) {
+  NeedsMips16RdhwrStub = true;
+  const MCExpr *Stub = MCSymbolRefExpr::create(
+      OutContext.getOrCreateSymbol("__mips16_rdhwr"), OutContext);
+  if (MI.getOpcode() == Mips::Mips16TlsGetTp) {
+    // __mips16_rdhwr is MIPS32 code.
+    EmitToStreamer(*OutStreamer, MCInstBuilder(Mips::JalxImm16).addExpr(Stub));
+    EmitToStreamer(*OutStreamer,
+                   MCInstBuilder(Mips::Move32R16).addReg(Mips::R0).addReg(
+                       Mips::R16));
+    return;
+  }
+  EmitToStreamer(*OutStreamer,
+                 MCInstBuilder(Mips::LwRxRyOffMemX16)
+                     .addReg(Mips::R3)
+                     .addReg(MI.getOperand(0).getReg())
+                     .addExpr(MCSpecifierExpr::create(Stub, Mips::S_GOT,
+                                                      OutContext)));
+  EmitToStreamer(*OutStreamer,
+                 MCInstBuilder(Mips::AddiuRxRxImmX16)
+                     .addReg(Mips::R3)
+                     .addReg(Mips::R3)
+                     .addExpr(MCSpecifierExpr::create(Stub, Mips::S_LO,
+                                                      OutContext)));
+  EmitToStreamer(*OutStreamer,
+                 MCInstBuilder(Mips::JumpLinkReg16).addReg(Mips::R3));
+}
+
+// __mips16_rdhwr, the same as GCC's: a hidden MIPS32 function, in a section
+// group of its own, that copies the thread pointer into $3 and changes no
+// other register.
+void MipsAsmPrinter::emitMips16RdhwrStub() {
+  SubtargetFeatures Features(TM.getTargetFeatureString());
+  Features.AddFeature("mips16", false);
+  Features.AddFeature("micromips", false);
+  std::unique_ptr<MCSubtargetInfo> STI(TM.getTarget().createMCSubtargetInfo(
+      TM.getTargetTriple(), TM.getTargetCPU(), Features.getString()));
+  MipsTargetStreamer &TS = getTargetStreamer();
+  MCSymbol *Stub = OutContext.getOrCreateSymbol("__mips16_rdhwr");
+
+  OutStreamer->pushSection();
+  OutStreamer->switchSection(OutContext.getELFSection(
+      ".text.__mips16_rdhwr", ELF::SHT_PROGBITS,
+      ELF::SHF_ALLOC | ELF::SHF_EXECINSTR | ELF::SHF_GROUP, 0,
+      "__mips16_rdhwr", /*IsComdat=*/true));
+  OutStreamer->emitValueToAlignment(Align(4));
+  TS.emitDirectiveSetNoMips16();
+  TS.emitDirectiveSetNoMicroMips();
+  OutStreamer->emitSymbolAttribute(Stub, MCSA_Global);
+  OutStreamer->emitSymbolAttribute(Stub, MCSA_Hidden);
+  OutStreamer->emitSymbolAttribute(Stub, MCSA_ELF_TypeFunction);
+  TS.emitDirectiveEnt(*Stub);
+  OutStreamer->emitLabel(Stub);
+  TS.emitDirectiveSetNoReorder();
+  OutStreamer->emitInstruction(MCInstBuilder(Mips::RDHWR)
+                                   .addReg(Mips::R3)
+                                   .addReg(Mips::HWR29)
+                                   .addImm(0),
+                               *STI);
+  EmitInstrReg(*STI, Mips::JR, Mips::RA);
+  OutStreamer->emitInstruction(
+      MCInstBuilder(Mips::SLL).addReg(Mips::R0).addReg(Mips::R0).addImm(0),
+      *STI);
+  TS.emitDirectiveSetReorder();
+  MCSymbol *End = OutContext.createTempSymbol();
+  OutStreamer->emitLabel(End);
+  OutStreamer->emitELFSize(
+      Stub, MCBinaryExpr::createSub(MCSymbolRefExpr::create(End, OutContext),
+                                    MCSymbolRefExpr::create(Stub, OutContext),
+                                    OutContext));
+  TS.emitDirectiveEnd("__mips16_rdhwr");
+  OutStreamer->popSection();
 }
 
 //===----------------------------------------------------------------------===//
@@ -1177,6 +1258,8 @@ void MipsAsmPrinter::emitEndOfAsmFile(Module &M) {
     const Mips16HardFloatInfo::FuncSignature *Signature = it->second;
     EmitFPCallStub(Symbol, Signature);
   }
+  if (NeedsMips16RdhwrStub)
+    emitMips16RdhwrStub();
   // return to the text section
   OutStreamer->switchSection(OutContext.getObjectFileInfo()->getTextSection());
 }
