@@ -125,6 +125,18 @@ public:
                                      SmallVectorImpl<MCFixup> &Fixups,
                                      const MCSubtargetInfo &STI) const;
 
+  // getMips16PCRel8S2OpValue - Return binary encoding of the PC-relative
+  // operand of a 16-bit MIPS16 load.
+  unsigned getMips16PCRel8S2OpValue(const MCInst &MI, unsigned OpNo,
+                                    SmallVectorImpl<MCFixup> &Fixups,
+                                    const MCSubtargetInfo &STI) const;
+
+  // getMips16PCRel16OpValue - Return binary encoding of the PC-relative
+  // operand of an extended MIPS16 load.
+  unsigned getMips16PCRel16OpValue(const MCInst &MI, unsigned OpNo,
+                                   SmallVectorImpl<MCFixup> &Fixups,
+                                   const MCSubtargetInfo &STI) const;
+
   // getBranchTargetOpValueMMPC10 - Return binary encoding of the microMIPS
   // 10-bit branch target operand. If the machine operand requires relocation,
   // record the relocation and return zero.

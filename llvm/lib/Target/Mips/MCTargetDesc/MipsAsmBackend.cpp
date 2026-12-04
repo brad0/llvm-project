@@ -32,6 +32,23 @@
 
 using namespace llvm;
 
+// Fixups for the 16-bit immediate of an extended MIPS16 instruction.
+static bool isMips16ExtImmFixup(unsigned Kind) {
+  switch (Kind) {
+  case Mips::fixup_MIPS16_PC16:
+    return true;
+  default:
+    return false;
+  }
+}
+
+// Spread a 16-bit immediate over the fields of an extended MIPS16
+// instruction, with the EXTEND halfword in the upper half:
+// EXTEND imm[10:5] imm[15:11] | op rx ... imm[4:0].
+static uint32_t encodeMips16ExtImm16(uint32_t Imm) {
+  return (Imm & 0x1f) | ((Imm >> 11) & 0x1f) << 16 | ((Imm >> 5) & 0x3f) << 21;
+}
+
 // Prepare value for the target space for it
 static unsigned adjustFixupValue(const MCFixup &Fixup, uint64_t Value,
                                  MCContext &Ctx) {
@@ -145,6 +162,22 @@ static unsigned adjustFixupValue(const MCFixup &Fixup, uint64_t Value,
       return 0;
     }
     break;
+  case Mips::fixup_MIPS16_PC8_S2:
+    // An unsigned word offset from the instruction's address with the low
+    // two bits cleared (see evaluateFixup).
+    if ((Value & 3) || Value > 0xff * 4) {
+      Ctx.reportError(Fixup.getLoc(), "out of range MIPS16 PC-relative load");
+      return 0;
+    }
+    Value >>= 2;
+    break;
+  case Mips::fixup_MIPS16_PC16:
+    if (!isInt<16>(Value)) {
+      Ctx.reportError(Fixup.getLoc(), "out of range MIPS16 PC-relative load");
+      return 0;
+    }
+    Value = encodeMips16ExtImm16(Value);
+    break;
   case Mips::fixup_MICROMIPS_PC16_S1:
     Value -= 4;
     // Forcing a signed division because Value can be negative.
@@ -229,6 +262,7 @@ MipsAsmBackend::createObjectTargetWriter() const {
 
 static bool needsMMLEByteOrder(unsigned Kind) {
   return Kind != Mips::fixup_MICROMIPS_PC10_S1 &&
+         Kind != Mips::fixup_MIPS16_PC8_S2 &&
          Kind >= Mips::fixup_MICROMIPS_26_S1 &&
          Kind < Mips::LastTargetFixupKind;
 }
@@ -307,6 +341,7 @@ void MipsAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
   case FK_Data_2:
   case Mips::fixup_Mips_16:
   case Mips::fixup_MICROMIPS_PC10_S1:
+  case Mips::fixup_MIPS16_PC8_S2:
     FullSize = 2;
     break;
   case FK_Data_8:
@@ -318,6 +353,11 @@ void MipsAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
     FullSize = 4;
     break;
   }
+
+  // The 16-bit immediate of an extended MIPS16 instruction is split over
+  // both halfwords, so its fixup kind info only describes imm[4:0].
+  if (isMips16ExtImmFixup(Kind))
+    NumBytes = 4;
 
   // Grab current value, if any, from bits.
   uint64_t CurVal = 0;
@@ -333,6 +373,8 @@ void MipsAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
 
   uint64_t Mask = ((uint64_t)(-1) >>
                     (64 - getFixupKindInfo(Kind).TargetSize));
+  if (isMips16ExtImmFixup(Kind))
+    Mask = 0x07ff001f;
   CurVal |= Value & Mask;
 
   // Write out the fixed up bytes back to the code/data bits.
@@ -474,6 +516,8 @@ MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
     { "fixup_MICROMIPS_SUB",             0,     64,   0 },
     { "fixup_Mips_JALR",                 0,     32,   0 },
     { "fixup_MICROMIPS_JALR",            0,     32,   0 },
+    { "fixup_MIPS16_PC8_S2",             0,      8,   0 },
+    { "fixup_MIPS16_PC16",              16,      5,   0 },
       // clang-format on
   };
   static_assert(std::size(LittleEndianInfos) == Mips::NumTargetFixupKinds,
@@ -560,6 +604,8 @@ MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
     { "fixup_MICROMIPS_SUB",              0,     64,   0 },
     { "fixup_Mips_JALR",                  0,     32,   0 },
     { "fixup_MICROMIPS_JALR",             0,     32,   0 },
+    { "fixup_MIPS16_PC8_S2",             8,      8,   0 },
+    { "fixup_MIPS16_PC16",              27,      5,   0 },
       // clang-format on
   };
   static_assert(std::size(BigEndianInfos) == Mips::NumTargetFixupKinds,
@@ -576,6 +622,23 @@ MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
   if (Endian == llvm::endianness::little)
     return LittleEndianInfos[Kind - FirstTargetFixupKind];
   return BigEndianInfos[Kind - FirstTargetFixupKind];
+}
+
+std::optional<bool> MipsAsmBackend::evaluateFixup(const MCFragment &F,
+                                                  MCFixup &Fixup, MCValue &,
+                                                  uint64_t &Value) {
+  switch (Fixup.getKind()) {
+  case Mips::fixup_MIPS16_PC8_S2:
+  case Mips::fixup_MIPS16_PC16:
+    // A MIPS16 PC-relative load is relative to the address of the instruction
+    // (the EXTEND for an extended one) with the low two bits cleared. Seed
+    // Value with those bits so that the generic code subtracts the aligned
+    // address.
+    Value =
+        (Asm->getFragmentOffset(F) - Asm->getStretch() + Fixup.getOffset()) % 4;
+    break;
+  }
+  return {};
 }
 
 bool MipsAsmBackend::mayNeedRelaxation(unsigned Opcode,

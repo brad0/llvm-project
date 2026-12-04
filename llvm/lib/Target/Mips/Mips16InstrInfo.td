@@ -16,7 +16,14 @@
 def addr16 : ComplexPattern<iPTR, 2, "selectAddr16", [frameindex]>;
 def addr16sp : ComplexPattern<iPTR, 2, "selectAddr16SP", [frameindex]>;
 
-def pcrel16 : Operand<i32>;
+// The PC-relative operand of lw rx, sym: an 8-bit word offset in the 16-bit
+// instruction and a 16-bit byte offset in the extended one.
+def pcrel8_s2_mips16 : Operand<i32> {
+  let EncoderMethod = "getMips16PCRel8S2OpValue";
+}
+def pcrel16 : Operand<i32> {
+  let EncoderMethod = "getMips16PCRel16OpValue";
+}
 
 //
 // I-type instruction format
@@ -57,7 +64,7 @@ class FRI16_ins<bits<5> op, string asmstr>:
   FRI16_ins_base<op, asmstr, "\t$rx, $imm8 \t# 16 bit inst">;
 
 class FRI16_TCP_ins<bits<5> _op, string asmstr>:
-  FRI16<_op, (outs CPU16Regs:$rx), (ins pcrel16:$imm8),
+  FRI16<_op, (outs CPU16Regs:$rx), (ins pcrel8_s2_mips16:$imm8),
             !strconcat(asmstr, "\t$rx, $imm8\t# 16 bit inst"), []>;
 
 class FRI16R_ins_base<bits<5> op, string asmstr, string asmstr2>:

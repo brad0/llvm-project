@@ -228,6 +228,14 @@ enum Fixups {
   fixup_Mips_JALR,
   fixup_MICROMIPS_JALR,
 
+  // 8-bit word offset of a 16-bit MIPS16 PC-relative load, resolved by the
+  // assembler.
+  fixup_MIPS16_PC8_S2,
+
+  // 16-bit byte offset of an extended MIPS16 PC-relative load, resolved by
+  // the assembler.
+  fixup_MIPS16_PC16,
+
   // Marker
   LastTargetFixupKind,
   NumTargetFixupKinds = LastTargetFixupKind - FirstTargetFixupKind

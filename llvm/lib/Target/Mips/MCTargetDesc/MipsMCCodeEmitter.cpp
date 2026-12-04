@@ -75,6 +75,8 @@ static void addFixup(SmallVectorImpl<MCFixup> &Fixups, uint32_t Offset,
   case Mips::fixup_MICROMIPS_PC19_S2:
   case Mips::fixup_MICROMIPS_PC18_S3:
   case Mips::fixup_MICROMIPS_PC21_S1:
+  case Mips::fixup_MIPS16_PC8_S2:
+  case Mips::fixup_MIPS16_PC16:
     PCRel = true;
   }
   Fixups.push_back(MCFixup::create(Offset, Value, Kind, PCRel));
@@ -367,6 +369,32 @@ getBranchTargetOpValue(const MCInst &MI, unsigned OpNo,
   const MCExpr *FixupExpression = MCBinaryExpr::createAdd(
       MO.getExpr(), MCConstantExpr::create(-4, Ctx), Ctx);
   addFixup(Fixups, 0, FixupExpression, Mips::fixup_Mips_PC16);
+  return 0;
+}
+
+/// getMips16PCRel8S2OpValue - Return binary encoding of the PC-relative
+/// operand of a 16-bit MIPS16 lw rx, sym.
+unsigned
+MipsMCCodeEmitter::getMips16PCRel8S2OpValue(const MCInst &MI, unsigned OpNo,
+                                            SmallVectorImpl<MCFixup> &Fixups,
+                                            const MCSubtargetInfo &STI) const {
+  const MCOperand &MO = MI.getOperand(OpNo);
+  if (MO.isImm())
+    return MO.getImm() >> 2;
+  addFixup(Fixups, 0, MO.getExpr(), Mips::fixup_MIPS16_PC8_S2);
+  return 0;
+}
+
+/// getMips16PCRel16OpValue - Return binary encoding of the PC-relative
+/// operand of an extended MIPS16 lw rx, sym.
+unsigned
+MipsMCCodeEmitter::getMips16PCRel16OpValue(const MCInst &MI, unsigned OpNo,
+                                           SmallVectorImpl<MCFixup> &Fixups,
+                                           const MCSubtargetInfo &STI) const {
+  const MCOperand &MO = MI.getOperand(OpNo);
+  if (MO.isImm())
+    return MO.getImm();
+  addFixup(Fixups, 0, MO.getExpr(), Mips::fixup_MIPS16_PC16);
   return 0;
 }
 

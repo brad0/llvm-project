@@ -166,6 +166,13 @@ unsigned MipsELFObjectWriter::getRelocType(const MCFixup &Fixup,
       return ELF::R_MIPS_PCHI16;
     case Mips::fixup_MIPS_PCLO16:
       return ELF::R_MIPS_PCLO16;
+    case Mips::fixup_MIPS16_PC8_S2:
+    case Mips::fixup_MIPS16_PC16:
+      // There is no relocation for these: the target has to be in the same
+      // section.
+      reportError(Fixup.getLoc(),
+                  "MIPS16 PC-relative load of a symbol in another section");
+      return ELF::R_MIPS_NONE;
     }
 
     llvm_unreachable("invalid PC-relative fixup kind!");
