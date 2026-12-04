@@ -14,6 +14,7 @@
 # CHECK: error: {{.*}}:(.abs+0x8): relocation R_SPARC_HI22 out of range: 17592186044416 is not in [0, 4294967295]; references 'big'
 # CHECK: error: {{.*}}:(.abs+0xc): relocation R_SPARC_H44 out of range: 17592186044416 is not in [0, 17592186044415]; references 'big'
 # CHECK: error: {{.*}}:(.abs+0x10): relocation R_SPARC_HIX22 out of range: 18446744073709486079 is not in [0, 4294967295]; references 'abs'
+# CHECK: error: {{.*}}:(.abs+0x14): relocation R_SPARC_32 out of range: 17592186044416 is not in [-2147483648, 4294967295]; references 'big'
 .section .abs,"ax",@progbits
   .byte abs
   .balign 2
@@ -23,6 +24,7 @@
   sethi %hi(big), %g1
   sethi %h44(big), %g1
   sethi %hix(abs), %g1
+  .long big
 
 ## The PC-relative forms are signed, except R_SPARC_PC22, which is a bit field.
 ## far and huge are relative to pc, so the displacements do not depend on the
