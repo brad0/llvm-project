@@ -2042,6 +2042,8 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
             addVerneed(ctx, *sym);
       }
     }
+    if (ctx.arg.emachine == EM_SPARCV9)
+      addSparcRegisterSymbols(ctx);
     if (ctx.in.symTab && !ctx.arg.relocatable)
       ctx.in.symTab->maybeAddSttFile();
   }

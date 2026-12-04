@@ -30,6 +30,7 @@
 #include "llvm/Support/GlobPattern.h"
 #include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/TarWriter.h"
+#include <array>
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -784,6 +785,14 @@ struct Ctx : CommonLinkerContext {
   // toc-indirect to toc-relative relaxation. const Symbol * refers to the
   // STT_SECTION symbol associated to the .toc input section.
   llvm::DenseSet<std::pair<const Symbol *, uint64_t>> ppc64noTocRelax;
+
+  // SPARC V9 application registers (%g2, %g3, %g6 and %g7) declared by
+  // STT_REGISTER symbols in input object files, indexed by register number.
+  struct SparcRegister {
+    Defined *sym = nullptr;
+    uint16_t shndx = 0;
+  };
+  std::array<SparcRegister, 8> sparcRegisters;
 
   Ctx();
 

@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "RelocScan.h"
+#include "SymbolTable.h"
 #include "Symbols.h"
 #include "SyntheticSections.h"
 #include "Target.h"
@@ -427,6 +428,65 @@ void SPARCV9::writePlt(uint8_t *buf, const Symbol & /*sym*/,
   uint64_t off = pltEntryAddr - ctx.in.plt->getVA();
   relocateNoSym(buf, R_SPARC_22, off);
   relocateNoSym(buf + 4, R_SPARC_WDISP19, -(off + 4 - pltEntrySize));
+}
+
+static StringRef sparcRegisterUse(StringRef name) {
+  return name.empty() ? StringRef("#scratch") : name;
+}
+
+// Record an STT_REGISTER symbol of an input object file. Like GNU ld, all
+// objects must agree on the use of a register: the same name (empty for
+// #scratch). The returned symbol stands in for the input symbol; it is not in
+// the global symbol table.
+Symbol *elf::addSparcRegisterSymbol(Ctx &ctx, InputFile *file, StringRef name,
+                                    uint8_t binding, uint64_t reg,
+                                    uint16_t shndx) {
+  if (reg != 2 && reg != 3 && reg != 6 && reg != 7) {
+    Err(ctx) << file
+             << ": only %g2, %g3, %g6 and %g7 can be declared using "
+                "STT_REGISTER, not register "
+             << reg;
+    return makeDefined(file, name, binding, STV_DEFAULT, STT_SPARC_REGISTER, 0,
+                       0, nullptr);
+  }
+
+  Ctx::SparcRegister &r = ctx.sparcRegisters[reg];
+  if (!r.sym) {
+    r.sym = makeDefined(file, name, binding, STV_DEFAULT, STT_SPARC_REGISTER,
+                        reg, 0, nullptr);
+    r.shndx = shndx;
+    return r.sym;
+  }
+
+  if (r.sym->getName() != name)
+    Err(ctx) << "register %g" << reg
+             << " is used incompatibly: " << sparcRegisterUse(name) << " in "
+             << file << ", previously " << sparcRegisterUse(r.sym->getName())
+             << " in " << r.sym->file;
+  else if (r.sym->binding == STB_WEAK && binding == STB_GLOBAL)
+    r.sym->binding = STB_GLOBAL;
+  return r.sym;
+}
+
+// Add the register declarations to .symtab and, for a dynamic output, to
+// .dynsym, where DT_SPARC_REGISTER entries point to them.
+void elf::addSparcRegisterSymbols(Ctx &ctx) {
+  for (const Ctx::SparcRegister &r : ctx.sparcRegisters) {
+    Defined *sym = r.sym;
+    if (!sym)
+      continue;
+    if (!sym->getName().empty())
+      if (Symbol *s = ctx.symtab->find(sym->getName());
+          s &&
+          (s->isDefined() || s->isCommon() || s->isShared() || s->referenced))
+        Err(ctx) << "symbol '" << sym->getName()
+                 << "' has differing types: REGISTER in " << sym->file
+                 << ", previously in " << s->file;
+    if (ctx.in.symTab)
+      ctx.in.symTab->addSymbol(sym);
+    if (ctx.hasDynsym && !ctx.arg.relocatable)
+      ctx.in.dynSymTab->addSymbol(sym);
+  }
 }
 
 void elf::setSPARCV9TargetInfo(Ctx &ctx) { ctx.target.reset(new SPARCV9(ctx)); }

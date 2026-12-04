@@ -1441,6 +1441,13 @@ DynamicSection<ELFT>::computeContents() {
   if (ctx.arg.emachine == EM_PPC64)
     addInt(DT_PPC64_OPT, ctx.target->ppc64DynamicSectionOpt);
 
+  // One DT_SPARC_REGISTER per STT_REGISTER symbol in .dynsym, holding its
+  // index (see addSparcRegisterSymbols).
+  if (ctx.arg.emachine == EM_SPARCV9 && ctx.hasDynsym)
+    for (const Ctx::SparcRegister &r : ctx.sparcRegisters)
+      if (r.sym)
+        addInt(DT_SPARC_REGISTER, r.sym->dynsymIndex);
+
   addInt(DT_NULL, 0);
   return entries;
 }
@@ -2168,6 +2175,12 @@ template <class ELFT> void SymbolTableSection<ELFT>::writeTo(uint8_t *buf) {
       // input files that differ only in undefined symbol size in DSOs.
       eSym->st_size = shndx != SHN_UNDEF ? cast<Defined>(sym)->size : 0;
     }
+
+    // A SPARC STT_REGISTER symbol keeps its register number as st_value and
+    // the st_shndx (SHN_UNDEF, or SHN_ABS if initialized) of its input.
+    if (LLVM_UNLIKELY(sym->type == STT_SPARC_REGISTER) &&
+        ctx.arg.emachine == EM_SPARCV9)
+      eSym->st_shndx = ctx.sparcRegisters[eSym->st_value].shndx;
 
     ++eSym;
   }
