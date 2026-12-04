@@ -1321,6 +1321,15 @@ void ObjFile::addDependent(uint32_t target, InputSection *dependent) {
   dependents[target].push_back(dependent);
 }
 
+// A SPARC V9 STT_REGISTER symbol declares how the object uses an application
+// register. Its st_value is the register number and its name is empty for
+// #scratch. It is not an ordinary symbol and does not take part in symbol
+// resolution.
+static bool isSparcRegister(const InputFile &file, const ELF64LE::Sym &eSym) {
+  return LLVM_UNLIKELY(eSym.getType() == STT_SPARC_REGISTER) &&
+         file.emachine == EM_SPARCV9;
+}
+
 Symbol *ObjFile::insertGlobal(size_t i) {
   if (symbols[i])
     return ctx.symtab->insert(symbols[i]);
@@ -1335,13 +1344,22 @@ void ObjFile::initializeSymbols() {
   if (!symbols)
     symbols = std::make_unique<Symbol *[]>(numSymbols);
 
-  for (size_t i = firstGlobal, end = eSyms.size(); i != end; ++i)
-    symbols[i] = insertGlobal(i);
+  for (size_t i = firstGlobal, end = eSyms.size(); i != end; ++i) {
+    const Elf_Sym &eSym = eSyms[i];
+    if (isSparcRegister(*this, eSym))
+      symbols[i] = addSparcRegisterSymbol(
+          ctx, this, CHECK2(eSym.getName(stringTable), this), eSym.getBinding(),
+          eSym.st_value, eSym.st_shndx);
+    else
+      symbols[i] = insertGlobal(i);
+  }
 
   // Perform symbol resolution on non-local symbols.
   SmallVector<unsigned, 32> undefineds;
   for (size_t i = firstGlobal, end = eSyms.size(); i != end; ++i) {
     const Elf_Sym &eSym = eSyms[i];
+    if (isSparcRegister(*this, eSym))
+      continue;
     uint32_t secIdx = eSym.st_shndx;
     if (secIdx == SHN_UNDEF) {
       undefineds.push_back(i);
@@ -1507,6 +1525,8 @@ void ObjFile::postParse() {
   ArrayRef<Elf_Sym> eSyms = getELFSyms();
   for (size_t i = firstGlobal, end = eSyms.size(); i != end; ++i) {
     const Elf_Sym &eSym = eSyms[i];
+    if (isSparcRegister(*this, eSym))
+      continue;
     Symbol &sym = *symbols[i];
     uint32_t secIdx = eSym.st_shndx;
     uint8_t binding = eSym.getBinding();
@@ -1801,6 +1821,11 @@ void SharedFile::addSymbols(ArrayRef<uint16_t> versyms,
   ArrayRef<ELF64LE::Sym> syms = getGlobalELFSyms();
   for (size_t i = 0, e = syms.size(); i != e; ++i) {
     const ELF64LE::Sym &sym = syms[i];
+
+    // As GNU ld does, ignore the register declarations of a shared object.
+    // The dynamic linker checks them.
+    if (isSparcRegister(*this, sym))
+      continue;
 
     // ELF spec requires that all local symbols precede weak or global
     // symbols in each symbol table, and the index of first non-local symbol
@@ -2148,7 +2173,8 @@ void ObjFile::parseLazy() {
   // symbol. If that happens, this function has served its purpose, and we can
   // exit from the loop early.
   for (size_t i = firstGlobal, end = eSyms.size(); i != end; ++i) {
-    if (eSyms[i].st_shndx == SHN_UNDEF)
+    if (eSyms[i].st_shndx == SHN_UNDEF ||
+        isSparcRegister(*this, eSyms[i]))
       continue;
     symbols[i] = insertGlobal(i);
     symbols[i]->resolve(ctx, LazySymbol{*this});
