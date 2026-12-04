@@ -969,8 +969,10 @@ def OrRxRxRy16: FRxRxRy16_ins<0b01101, "or">, ArithLogic16Defs<1>;
 // stack
 //
 
+// The register list and frame size of save and restore are encoded by
+// MipsMCCodeEmitter::getMips16SaveRestoreEncoding().
 def Restore16:
-  FI8_SVRS16<0b1, (outs), (ins variable_ops),
+  FI8_SVRS16<0b0, (outs), (ins variable_ops),
              "", [] >, MayLoad {
   let isCodeGenOnly = 1;
   let Defs = [R29];
@@ -979,7 +981,7 @@ def Restore16:
 
 
 def RestoreX16:
-  FI8_SVRS16<0b1, (outs), (ins variable_ops),
+  FEXT_I8_SVRS16<0b0, (outs), (ins variable_ops),
              "", [] >, MayLoad {
   let isCodeGenOnly = 1;
   let Defs = [R29];
@@ -1002,7 +1004,7 @@ def Save16:
 }
 
 def SaveX16:
-  FI8_SVRS16<0b1, (outs), (ins variable_ops),
+  FEXT_I8_SVRS16<0b1, (outs), (ins variable_ops),
              "", [] >, MayStore {
   let isCodeGenOnly = 1;
   let Uses = [R29];

@@ -220,7 +220,18 @@ void MipsMCCodeEmitter::encodeInstruction(const MCInst &MI,
   }
 
   size_t N = Fixups.size();
-  uint64_t Binary = getBinaryCodeForInstr(TmpInst, Fixups, STI);
+  uint64_t Binary;
+  switch (TmpInst.getOpcode()) {
+  case Mips::Save16:
+  case Mips::SaveX16:
+  case Mips::Restore16:
+  case Mips::RestoreX16:
+    Binary = getMips16SaveRestoreEncoding(TmpInst);
+    break;
+  default:
+    Binary = getBinaryCodeForInstr(TmpInst, Fixups, STI);
+    break;
+  }
 
   // Check for unimplemented opcodes.
   // Unfortunately in MIPS both NOP and SLL will come in with Binary == 0
@@ -769,6 +780,79 @@ getSImm9AddiuspValue(const MCInst &MI, unsigned OpNo,
   }
 
   return 0;
+}
+
+/// getMips16SaveRestoreEncoding - Return the encoding of a MIPS16 save or
+/// restore. The operands are the registers, the frame size and then the
+/// $4-$7 registers that are saved as statics. $4-$7 before the frame size
+/// are the arguments (save only).
+uint32_t
+MipsMCCodeEmitter::getMips16SaveRestoreEncoding(const MCInst &MI) const {
+  unsigned Opc = MI.getOpcode();
+  bool Save = Opc == Mips::Save16 || Opc == Mips::SaveX16;
+  bool Ext = Opc == Mips::SaveX16 || Opc == Mips::RestoreX16;
+  bool RA = false, S0 = false, S1 = false;
+  unsigned XSRegs = 0, NumArgs = 0, NumStatics = 0;
+  std::optional<int64_t> FrameSize;
+  // $18-$23 and $30, in the order they are added by xsregs.
+  static const MCPhysReg XS[] = {Mips::R18, Mips::R19, Mips::R20, Mips::R21,
+                                 Mips::R22, Mips::R23, Mips::R30};
+  static const MCPhysReg ARegs[] = {Mips::R4, Mips::R5, Mips::R6, Mips::R7};
+  bool Valid = true;
+  for (const MCOperand &MO : MI) {
+    if (MO.isImm()) {
+      FrameSize = MO.getImm();
+      continue;
+    }
+    MCRegister Reg = MO.getReg();
+    if (FrameSize) {
+      // Statics are the last of $4-$7: $7, $6-$7, ...
+      if (NumStatics == 4 || !is_contained(ARegs, Reg))
+        Valid = false;
+      else
+        ++NumStatics;
+      continue;
+    }
+    if (Reg == Mips::RA)
+      RA = true;
+    else if (Reg == Mips::R16)
+      S0 = true;
+    else if (Reg == Mips::R17)
+      S1 = true;
+    else if (XSRegs < std::size(XS) && Reg == XS[XSRegs])
+      ++XSRegs;
+    else if (NumArgs < 4 && Reg == ARegs[NumArgs])
+      ++NumArgs;
+    else
+      Valid = false;
+  }
+  // The aregs field encodes the number of arguments and statics.
+  static const int8_t ARegsEncoding[5][5] = {
+      // statics: 0   1   2   3   4
+      {0, 1, 2, 3, 11},    // 0 args
+      {4, 5, 6, 7, -1},    // 1 arg
+      {8, 9, 10, -1, -1},  // 2 args
+      {12, 13, -1, -1, -1}, // 3 args
+      {14, -1, -1, -1, -1}, // 4 args
+  };
+  int ARegsVal = NumArgs + NumStatics <= 4
+                     ? ARegsEncoding[NumArgs][NumStatics]
+                     : -1;
+  if (!FrameSize || *FrameSize % 8 || ARegsVal < 0)
+    Valid = false;
+  uint32_t Frame = FrameSize ? *FrameSize / 8 : 0;
+  if (Ext ? Frame > 0xff
+          : (XSRegs || ARegsVal || Frame < 1 || Frame > 16))
+    Valid = false;
+  if (!Valid) {
+    Ctx.reportError(MI.getLoc(), "invalid MIPS16 save or restore");
+    return 0;
+  }
+  uint32_t Binary = 0x6400 | Save << 7 | RA << 6 | S0 << 5 | S1 << 4 |
+                    (Frame & 0xf);
+  if (Ext)
+    Binary |= (0xf000 | XSRegs << 8 | (Frame >> 4) << 4 | ARegsVal) << 16;
+  return Binary;
 }
 
 unsigned MipsMCCodeEmitter::getMips16SImm8Lsl3Value(

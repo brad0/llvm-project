@@ -90,6 +90,10 @@ public:
                                 SmallVectorImpl<MCFixup> &Fixups,
                                 const MCSubtargetInfo &STI) const;
 
+  // getMips16SaveRestoreEncoding - Return the encoding of a MIPS16 save or
+  // restore.
+  uint32_t getMips16SaveRestoreEncoding(const MCInst &MI) const;
+
   // getMips16SImm8Lsl3Value - Return binary encoding of the immediate of the
   // 16-bit MIPS16 addiu sp, imm, which is in doublewords.
   unsigned getMips16SImm8Lsl3Value(const MCInst &MI, unsigned OpNo,

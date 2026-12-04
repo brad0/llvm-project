@@ -13,16 +13,18 @@
 ;; the constant pool with lw rx, $CPI. The offset is in words from the
 ;; address of the lw with the low two bits cleared.
 
-;; 0x02: b20a  lw $2, $CPI0_0  ((0x02 & ~3) + 10 * 4 = 0x28)
-;; 0x1c: b404  lw $4, $CPI0_1  (0x1c + 4 * 4 = 0x2c)
+;; 0x04: b20a  lw $2, $CPI0_0  (0x04 + 10 * 4 = 0x2c)
+;; 0x1e: b405  lw $4, $CPI0_1  ((0x1e & ~3) + 5 * 4 = 0x30)
 
-; EB:      0000 {{....}}b20a {{.*}}
-; EB-NEXT: 0010 {{.*}} b404{{....}} {{.*}}
-; EB-NEXT: 0020 {{.*}} fffef688 00010978
+; EB:      0000 {{.*}} b20a{{....}} {{.*}}
+; EB-NEXT: 0010 {{.*}} {{....}}b405
+; EB-NEXT: 0020 {{.*}} fffef688
+; EB-NEXT: 0030 00010978
 
-; EL:      0000 {{....}}0ab2 {{.*}}
-; EL-NEXT: 0010 {{.*}} 04b4{{....}} {{.*}}
-; EL-NEXT: 0020 {{.*}} 88f6feff 78090100
+; EL:      0000 {{.*}} 0ab2{{....}} {{.*}}
+; EL-NEXT: 0010 {{.*}} {{....}}05b4
+; EL-NEXT: 0020 {{.*}} 88f6feff
+; EL-NEXT: 0030 78090100
 
 define i32 @f(i32 %x) "mips16" {
   %b = alloca [70000 x i8]

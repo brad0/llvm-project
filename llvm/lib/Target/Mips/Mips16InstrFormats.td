@@ -609,7 +609,7 @@ class FEXT_I8_SVRS16<bits<1> s_, dag outs, dag ins, string asmstr,
 {
   bits<3> xsregs =0;
   bits<8> framesize =0;
-  bits<3> aregs =0;
+  bits<4> aregs =0;
   bits<5> I8 = 0b01100;
   bits<3> SVRS = 0b100;
   bits<1> s;
@@ -621,8 +621,7 @@ class FEXT_I8_SVRS16<bits<1> s_, dag outs, dag ins, string asmstr,
 
   let Inst{26-24} = xsregs;
   let Inst{23-20} = framesize{7-4};
-  let Inst{19} = 0;
-  let Inst{18-16} = aregs;
+  let Inst{19-16} = aregs;
   let Inst{15-11} = I8;
   let Inst{10-8} = SVRS;
   let Inst{7} = s;

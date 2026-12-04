@@ -172,6 +172,11 @@ unsigned Mips16InstrInfo::getOppositeBranchOpc(unsigned Opc) const {
   llvm_unreachable("Illegal opcode!");
 }
 
+// The 16-bit save and restore take a frame of 8 to 128 bytes.
+static bool isShortSaveRestore(int64_t FrameSize) {
+  return FrameSize >= 8 && FrameSize <= 128 && FrameSize % 8 == 0;
+}
+
 static void addSaveRestoreRegs(MachineInstrBuilder &MIB,
                                ArrayRef<CalleeSavedInfo> CSI,
                                RegState Flags = {}) {
@@ -207,7 +212,8 @@ void Mips16InstrInfo::makeFrame(unsigned SP, int64_t FrameSize,
   const BitVector Reserved = RI.getReservedRegs(MF);
   bool SaveS2 = Reserved[Mips::R18];
   MachineInstrBuilder MIB;
-  unsigned Opc = ((FrameSize <= 128) && !SaveS2)? Mips::Save16:Mips::SaveX16;
+  unsigned Opc =
+      isShortSaveRestore(FrameSize) && !SaveS2 ? Mips::Save16 : Mips::SaveX16;
   MIB = BuildMI(MBB, I, DL, get(Opc));
   const std::vector<CalleeSavedInfo> &CSI = MFI.getCalleeSavedInfo();
   addSaveRestoreRegs(MIB, CSI);
@@ -237,8 +243,8 @@ void Mips16InstrInfo::restoreFrame(unsigned SP, int64_t FrameSize,
   const BitVector Reserved = RI.getReservedRegs(*MF);
   bool SaveS2 = Reserved[Mips::R18];
   MachineInstrBuilder MIB;
-  unsigned Opc = ((FrameSize <= 128) && !SaveS2)?
-    Mips::Restore16:Mips::RestoreX16;
+  unsigned Opc = isShortSaveRestore(FrameSize) && !SaveS2 ? Mips::Restore16
+                                                         : Mips::RestoreX16;
 
   if (!isUInt<11>(FrameSize)) {
     unsigned Base = 2040;
