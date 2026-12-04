@@ -243,6 +243,24 @@ enum Fixups {
   fixup_MIPS16_PC8_S1,
   fixup_MIPS16_PC16_S1,
 
+  // resulting in - R_MIPS16_26 (jal)
+  fixup_MIPS16_26,
+
+  // resulting in - R_MIPS16_* for the 16-bit immediate of an extended
+  // instruction.
+  fixup_MIPS16_GPREL,
+  fixup_MIPS16_GOT16,
+  fixup_MIPS16_CALL16,
+  fixup_MIPS16_HI16,
+  fixup_MIPS16_LO16,
+  fixup_MIPS16_TLS_GD,
+  fixup_MIPS16_TLS_LDM,
+  fixup_MIPS16_TLS_DTPREL_HI16,
+  fixup_MIPS16_TLS_DTPREL_LO16,
+  fixup_MIPS16_TLS_GOTTPREL,
+  fixup_MIPS16_TLS_TPREL_HI16,
+  fixup_MIPS16_TLS_TPREL_LO16,
+
   // Marker
   LastTargetFixupKind,
   NumTargetFixupKinds = LastTargetFixupKind - FirstTargetFixupKind

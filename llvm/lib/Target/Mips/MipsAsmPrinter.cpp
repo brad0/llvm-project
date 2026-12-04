@@ -272,6 +272,18 @@ void MipsAsmPrinter::emitInstruction(const MachineInstr *MI) {
       continue;
     }
 
+    // MIPS16 jal and its delay slot nop.
+    if (I->getOpcode() == Mips::Jal16 || I->getOpcode() == Mips::JalB16) {
+      MCInst Jal;
+      MCInstLowering.Lower(&*I, Jal);
+      Jal.setOpcode(Mips::JalImm16);
+      EmitToStreamer(*OutStreamer, Jal);
+      EmitToStreamer(*OutStreamer, MCInstBuilder(Mips::Move32R16)
+                                       .addReg(Mips::R0)
+                                       .addReg(Mips::R16));
+      continue;
+    }
+
     if (I->isPseudo() && !isLongBranchPseudo(I->getOpcode()))
       llvm_unreachable("Pseudo opcode found in emitInstruction()");
 
@@ -980,9 +992,13 @@ void MipsAsmPrinter::EmitFPCallStub(
   // Construct a local MCSubtargetInfo here.
   // This is because the MachineFunction won't exist (but have not yet been
   // freed) and since we're at the global level we can use the default
-  // constructed subtarget.
+  // constructed subtarget. The stub is MIPS32 code, also when the default is
+  // MIPS16, whose 32-bit instructions are emitted as two halfwords.
+  SubtargetFeatures Features(TM.getTargetFeatureString());
+  Features.AddFeature("mips16", false);
+  Features.AddFeature("micromips", false);
   std::unique_ptr<MCSubtargetInfo> STI(TM.getTarget().createMCSubtargetInfo(
-      TM.getTargetTriple(), TM.getTargetCPU(), TM.getTargetFeatureString()));
+      TM.getTargetTriple(), TM.getTargetCPU(), Features.getString()));
 
   //
   // .global xxxx

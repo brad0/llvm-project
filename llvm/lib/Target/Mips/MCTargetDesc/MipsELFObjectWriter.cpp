@@ -185,6 +185,32 @@ unsigned MipsELFObjectWriter::getRelocType(const MCFixup &Fixup,
   }
 
   switch (Kind) {
+  case Mips::fixup_MIPS16_26:
+    return ELF::R_MIPS16_26;
+  case Mips::fixup_MIPS16_GPREL:
+    return ELF::R_MIPS16_GPREL;
+  case Mips::fixup_MIPS16_GOT16:
+    return ELF::R_MIPS16_GOT16;
+  case Mips::fixup_MIPS16_CALL16:
+    return ELF::R_MIPS16_CALL16;
+  case Mips::fixup_MIPS16_HI16:
+    return ELF::R_MIPS16_HI16;
+  case Mips::fixup_MIPS16_LO16:
+    return ELF::R_MIPS16_LO16;
+  case Mips::fixup_MIPS16_TLS_GD:
+    return ELF::R_MIPS16_TLS_GD;
+  case Mips::fixup_MIPS16_TLS_LDM:
+    return ELF::R_MIPS16_TLS_LDM;
+  case Mips::fixup_MIPS16_TLS_DTPREL_HI16:
+    return ELF::R_MIPS16_TLS_DTPREL_HI16;
+  case Mips::fixup_MIPS16_TLS_DTPREL_LO16:
+    return ELF::R_MIPS16_TLS_DTPREL_LO16;
+  case Mips::fixup_MIPS16_TLS_GOTTPREL:
+    return ELF::R_MIPS16_TLS_GOTTPREL;
+  case Mips::fixup_MIPS16_TLS_TPREL_HI16:
+    return ELF::R_MIPS16_TLS_TPREL_HI16;
+  case Mips::fixup_MIPS16_TLS_TPREL_LO16:
+    return ELF::R_MIPS16_TLS_TPREL_LO16;
   case Mips::fixup_Mips_DTPREL32:
     return ELF::R_MIPS_TLS_DTPREL32;
   case Mips::fixup_Mips_DTPREL64:
@@ -538,10 +564,12 @@ bool MipsELFObjectWriter::needsRelocateWithSymbol(const MCValue &V,
   case ELF::R_MICROMIPS_PC19_S2:
     return true;
 
-  // FIXME: Many of these should probably return false but MIPS16 isn't
-  //        supported by the integrated assembler.
+  // jal needs the symbol, so that the linker knows whether the target is
+  // MIPS16 code (jal) or not (jalx).
   case ELF::R_MIPS16_26:
+    return true;
   case ELF::R_MIPS16_GPREL:
+    return false;
   case ELF::R_MIPS16_CALL16:
   case ELF::R_MIPS16_TLS_GD:
   case ELF::R_MIPS16_TLS_LDM:
@@ -550,7 +578,6 @@ bool MipsELFObjectWriter::needsRelocateWithSymbol(const MCValue &V,
   case ELF::R_MIPS16_TLS_GOTTPREL:
   case ELF::R_MIPS16_TLS_TPREL_HI16:
   case ELF::R_MIPS16_TLS_TPREL_LO16:
-    llvm_unreachable("Unsupported MIPS16 relocation");
     return true;
   }
 }

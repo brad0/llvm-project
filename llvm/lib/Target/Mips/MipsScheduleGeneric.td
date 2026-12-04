@@ -341,7 +341,8 @@ def : InstRW<[GenericWriteJump], (instrs Bimm16, BimmX16, BeqzRxImm16,
                                   BtnezT8SltiX16, BtnezT8SltiuX16, JrRa16,
                                   JrcRa16, JrcRx16, RetRA16)>;
 
-def : InstRW<[GenericWriteJumpAndLink], (instrs Jal16, JalB16, JumpLinkReg16)>;
+def : InstRW<[GenericWriteJumpAndLink], (instrs Jal16, JalB16, JalImm16,
+                                                        JumpLinkReg16)>;
 
 def : InstRW<[GenericWriteTrap], (instrs Break16)>;
 

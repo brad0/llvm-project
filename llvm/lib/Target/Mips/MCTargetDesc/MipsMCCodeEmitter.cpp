@@ -861,10 +861,79 @@ unsigned MipsMCCodeEmitter::getMips16SImm8Lsl3Value(
   return (MI.getOperand(OpNo).getImm() >> 3) & 0xff;
 }
 
+/// getMips16ExprOpValue - Add the fixup for a relocation operator on the
+/// 16-bit immediate of an extended MIPS16 instruction.
+unsigned
+MipsMCCodeEmitter::getMips16ExprOpValue(const MCSpecifierExpr *Expr,
+                                        SmallVectorImpl<MCFixup> &Fixups) const {
+  Mips::Fixups FixupKind;
+  switch (Expr->getSpecifier()) {
+  case Mips::S_HI:
+    FixupKind = Mips::fixup_MIPS16_HI16;
+    break;
+  case Mips::S_LO:
+    FixupKind = Mips::fixup_MIPS16_LO16;
+    break;
+  case Mips::S_GOT:
+    FixupKind = Mips::fixup_MIPS16_GOT16;
+    break;
+  case Mips::S_GOT_CALL:
+    FixupKind = Mips::fixup_MIPS16_CALL16;
+    break;
+  case Mips::S_GPREL:
+    FixupKind = Mips::fixup_MIPS16_GPREL;
+    break;
+  case Mips::S_TLSGD:
+    FixupKind = Mips::fixup_MIPS16_TLS_GD;
+    break;
+  case Mips::S_TLSLDM:
+    FixupKind = Mips::fixup_MIPS16_TLS_LDM;
+    break;
+  case Mips::S_DTPREL_HI:
+    FixupKind = Mips::fixup_MIPS16_TLS_DTPREL_HI16;
+    break;
+  case Mips::S_DTPREL_LO:
+    FixupKind = Mips::fixup_MIPS16_TLS_DTPREL_LO16;
+    break;
+  case Mips::S_GOTTPREL:
+    FixupKind = Mips::fixup_MIPS16_TLS_GOTTPREL;
+    break;
+  case Mips::S_TPREL_HI:
+    FixupKind = Mips::fixup_MIPS16_TLS_TPREL_HI16;
+    break;
+  case Mips::S_TPREL_LO:
+    FixupKind = Mips::fixup_MIPS16_TLS_TPREL_LO16;
+    break;
+  default:
+    Ctx.reportError(Expr->getLoc(), "unsupported relocation in MIPS16 code");
+    return 0;
+  }
+  if (Mips::isGpOff(*Expr)) {
+    Ctx.reportError(Expr->getLoc(), "unsupported relocation in MIPS16 code");
+    return 0;
+  }
+  addFixup(Fixups, 0, Expr, FixupKind);
+  return 0;
+}
+
+/// getMips16JumpTargetOpValue - Return binary encoding of the target of a
+/// MIPS16 jal.
+unsigned MipsMCCodeEmitter::getMips16JumpTargetOpValue(
+    const MCInst &MI, unsigned OpNo, SmallVectorImpl<MCFixup> &Fixups,
+    const MCSubtargetInfo &STI) const {
+  const MCOperand &MO = MI.getOperand(OpNo);
+  if (MO.isImm())
+    return MO.getImm() >> 2;
+  addFixup(Fixups, 0, MO.getExpr(), Mips::fixup_MIPS16_26);
+  return 0;
+}
+
 unsigned MipsMCCodeEmitter::
 getExprOpValue(const MCExpr *Expr, SmallVectorImpl<MCFixup> &Fixups,
                const MCSubtargetInfo &STI) const {
   MCExpr::ExprKind Kind = Expr->getKind();
+  if (Kind == MCExpr::Specifier && isMips16(STI))
+    return getMips16ExprOpValue(cast<MCSpecifierExpr>(Expr), Fixups);
   if (Kind == MCExpr::Specifier) {
     const auto *MipsExpr = cast<MCSpecifierExpr>(Expr);
 

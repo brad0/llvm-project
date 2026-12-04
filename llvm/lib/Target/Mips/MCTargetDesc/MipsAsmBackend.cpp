@@ -37,6 +37,18 @@ static bool isMips16ExtImmFixup(unsigned Kind) {
   switch (Kind) {
   case Mips::fixup_MIPS16_PC16:
   case Mips::fixup_MIPS16_PC16_S1:
+  case Mips::fixup_MIPS16_GPREL:
+  case Mips::fixup_MIPS16_GOT16:
+  case Mips::fixup_MIPS16_CALL16:
+  case Mips::fixup_MIPS16_HI16:
+  case Mips::fixup_MIPS16_LO16:
+  case Mips::fixup_MIPS16_TLS_GD:
+  case Mips::fixup_MIPS16_TLS_LDM:
+  case Mips::fixup_MIPS16_TLS_DTPREL_HI16:
+  case Mips::fixup_MIPS16_TLS_DTPREL_LO16:
+  case Mips::fixup_MIPS16_TLS_GOTTPREL:
+  case Mips::fixup_MIPS16_TLS_TPREL_HI16:
+  case Mips::fixup_MIPS16_TLS_TPREL_LO16:
     return true;
   default:
     return false;
@@ -197,6 +209,21 @@ static unsigned adjustFixupValue(const MCFixup &Fixup, uint64_t Value,
       Value = encodeMips16ExtImm16(Value);
     break;
   }
+  case Mips::fixup_MIPS16_26: {
+    // jal target[20:16] target[25:21] | target[15:0], target in words.
+    uint64_t T = (Value >> 2) & 0x3ffffff;
+    Value = (T & 0xffff) | ((T >> 21) & 0x1f) << 16 | ((T >> 16) & 0x1f) << 21;
+    break;
+  }
+  case Mips::fixup_MIPS16_LO16:
+  case Mips::fixup_MIPS16_GPREL:
+    Value = encodeMips16ExtImm16(Value & 0xffff);
+    break;
+  case Mips::fixup_MIPS16_HI16:
+  case Mips::fixup_MIPS16_GOT16:
+    // Get the 2nd 16-bits. Also add 1 if bit 15 is 1.
+    Value = encodeMips16ExtImm16(((Value + 0x8000) >> 16) & 0xffff);
+    break;
   case Mips::fixup_MICROMIPS_PC16_S1:
     Value -= 4;
     // Forcing a signed division because Value can be negative.
@@ -302,6 +329,15 @@ static bool shouldForceRelocation(const MCFixup &Fixup) {
     return false;
   // All these relocations require special processing
   // at linking time. Delegate this work to a linker.
+  case Mips::fixup_MIPS16_GOT16:
+  case Mips::fixup_MIPS16_CALL16:
+  case Mips::fixup_MIPS16_TLS_GD:
+  case Mips::fixup_MIPS16_TLS_LDM:
+  case Mips::fixup_MIPS16_TLS_DTPREL_HI16:
+  case Mips::fixup_MIPS16_TLS_DTPREL_LO16:
+  case Mips::fixup_MIPS16_TLS_GOTTPREL:
+  case Mips::fixup_MIPS16_TLS_TPREL_HI16:
+  case Mips::fixup_MIPS16_TLS_TPREL_LO16:
   case Mips::fixup_Mips_CALL_HI16:
   case Mips::fixup_Mips_CALL_LO16:
   case Mips::fixup_Mips_CALL16:
@@ -377,9 +413,10 @@ void MipsAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
     break;
   }
 
-  // The 16-bit immediate of an extended MIPS16 instruction is split over
-  // both halfwords, so its fixup kind info only describes imm[4:0].
-  if (isMips16ExtImmFixup(Kind))
+  // The 16-bit immediate of an extended MIPS16 instruction and the target of
+  // jal are split over both halfwords, so their fixup kind info only
+  // describes imm[4:0] and target[15:0].
+  if (isMips16ExtImmFixup(Kind) || Kind == Mips::fixup_MIPS16_26)
     NumBytes = 4;
 
   // Grab current value, if any, from bits.
@@ -398,6 +435,8 @@ void MipsAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
                     (64 - getFixupKindInfo(Kind).TargetSize));
   if (isMips16ExtImmFixup(Kind))
     Mask = 0x07ff001f;
+  else if (Kind == Mips::fixup_MIPS16_26)
+    Mask = 0x03ffffff;
   CurVal |= Value & Mask;
 
   // Write out the fixed up bytes back to the code/data bits.
@@ -544,6 +583,19 @@ MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
     { "fixup_MIPS16_PC11_S1",            0,     11,   0 },
     { "fixup_MIPS16_PC8_S1",             0,      8,   0 },
     { "fixup_MIPS16_PC16_S1",           16,      5,   0 },
+    { "fixup_MIPS16_26",                16,     16,   0 },
+    { "fixup_MIPS16_GPREL",             16,      5,   0 },
+    { "fixup_MIPS16_GOT16",             16,      5,   0 },
+    { "fixup_MIPS16_CALL16",            16,      5,   0 },
+    { "fixup_MIPS16_HI16",              16,      5,   0 },
+    { "fixup_MIPS16_LO16",              16,      5,   0 },
+    { "fixup_MIPS16_TLS_GD",            16,      5,   0 },
+    { "fixup_MIPS16_TLS_LDM",           16,      5,   0 },
+    { "fixup_MIPS16_TLS_DTPREL_HI16",   16,      5,   0 },
+    { "fixup_MIPS16_TLS_DTPREL_LO16",   16,      5,   0 },
+    { "fixup_MIPS16_TLS_GOTTPREL",      16,      5,   0 },
+    { "fixup_MIPS16_TLS_TPREL_HI16",    16,      5,   0 },
+    { "fixup_MIPS16_TLS_TPREL_LO16",    16,      5,   0 },
       // clang-format on
   };
   static_assert(std::size(LittleEndianInfos) == Mips::NumTargetFixupKinds,
@@ -635,6 +687,19 @@ MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
     { "fixup_MIPS16_PC11_S1",            5,     11,   0 },
     { "fixup_MIPS16_PC8_S1",             8,      8,   0 },
     { "fixup_MIPS16_PC16_S1",           27,      5,   0 },
+    { "fixup_MIPS16_26",                16,     16,   0 },
+    { "fixup_MIPS16_GPREL",             27,      5,   0 },
+    { "fixup_MIPS16_GOT16",             27,      5,   0 },
+    { "fixup_MIPS16_CALL16",            27,      5,   0 },
+    { "fixup_MIPS16_HI16",              27,      5,   0 },
+    { "fixup_MIPS16_LO16",              27,      5,   0 },
+    { "fixup_MIPS16_TLS_GD",            27,      5,   0 },
+    { "fixup_MIPS16_TLS_LDM",           27,      5,   0 },
+    { "fixup_MIPS16_TLS_DTPREL_HI16",   27,      5,   0 },
+    { "fixup_MIPS16_TLS_DTPREL_LO16",   27,      5,   0 },
+    { "fixup_MIPS16_TLS_GOTTPREL",      27,      5,   0 },
+    { "fixup_MIPS16_TLS_TPREL_HI16",    27,      5,   0 },
+    { "fixup_MIPS16_TLS_TPREL_LO16",    27,      5,   0 },
       // clang-format on
   };
   static_assert(std::size(BigEndianInfos) == Mips::NumTargetFixupKinds,

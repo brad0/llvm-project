@@ -23,6 +23,7 @@ class MCExpr;
 class MCFixup;
 class MCInst;
 class MCInstrInfo;
+class MCSpecifierExpr;
 class MCOperand;
 class MCSubtargetInfo;
 class raw_ostream;
@@ -89,6 +90,15 @@ public:
   unsigned getSImm9AddiuspValue(const MCInst &MI, unsigned OpNo,
                                 SmallVectorImpl<MCFixup> &Fixups,
                                 const MCSubtargetInfo &STI) const;
+
+  unsigned getMips16ExprOpValue(const MCSpecifierExpr *Expr,
+                                SmallVectorImpl<MCFixup> &Fixups) const;
+
+  // getMips16JumpTargetOpValue - Return binary encoding of the target of a
+  // MIPS16 jal.
+  unsigned getMips16JumpTargetOpValue(const MCInst &MI, unsigned OpNo,
+                                      SmallVectorImpl<MCFixup> &Fixups,
+                                      const MCSubtargetInfo &STI) const;
 
   // getMips16SaveRestoreEncoding - Return the encoding of a MIPS16 save or
   // restore.

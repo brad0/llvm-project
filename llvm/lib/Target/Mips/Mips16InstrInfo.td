@@ -759,6 +759,15 @@ def JalB16 : FJALB16_ins<0b0, "jal">, branch16 {
   let Defs = [R31];
 }
 
+// The jal that Jal16 and JalB16 are emitted as, followed by a nop.
+def jmptarget_mips16 : Operand<OtherVT> {
+  let EncoderMethod = "getMips16JumpTargetOpValue";
+}
+
+let isCodeGenOnly = 1, isCall = 1, hasDelaySlot = 1, Defs = [R31] in
+def JalImm16 : FJAL16<0b0, (outs), (ins jmptarget_mips16:$imm26),
+                      "jal\t$imm26", []>;
+
 //
 // Format: JR ra MIPS16e
 // Purpose: Jump Register Through Register ra

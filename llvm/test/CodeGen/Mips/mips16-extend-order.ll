@@ -20,3 +20,20 @@ define i32 @f(i32 %x) "mips16" {
   %s = xor i32 %r, 1000
   ret i32 %s
 }
+
+;; The stub that calls a hard-float function from MIPS16 code is MIPS32
+;; code: its instructions are words, also when MIPS16 is the default.
+;;   or $18, $ra, $zero = 03e09025
+;;   mtc1 $4, $f12      = 44846000
+
+; RUN: llc -mtriple=mipsel -mcpu=mips32r2 -mattr=+mips16 \
+; RUN:   -relocation-model=static -filetype=obj %s -o - \
+; RUN:   | llvm-objdump -s -j .mips16.call.fp.__fixunsdfsi - \
+; RUN:   | FileCheck %s --check-prefix=STUB
+
+; STUB: 0000 2590e003 00608444
+
+define i32 @g(double %d) {
+  %r = fptoui double %d to i32
+  ret i32 %r
+}
