@@ -56,7 +56,7 @@ static Status EnsureFDFlags(int fd, int flags) {
 
 // Register contexts are only implemented for these architectures.
 static llvm::Error CheckArchitectureSupported() {
-#if defined(__aarch64__) || defined(__i386__) ||                               \
+#if defined(__aarch64__) || defined(__i386__) || defined(__powerpc64__) ||     \
     (defined(__riscv) && __riscv_xlen == 64) || defined(__x86_64__)
   return llvm::Error::success();
 #else
