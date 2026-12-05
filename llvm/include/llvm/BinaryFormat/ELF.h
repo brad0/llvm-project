@@ -1296,6 +1296,13 @@ enum {
   STV_PROTECTED = 3 // Visible in other components but not preemptable
 };
 
+// Solaris symbol visibility values. Solaris uses the low 3 bits of st_other.
+enum {
+  STV_EXPORTED = 4,  // Global and not reduced in scope by the link-editor
+  STV_SINGLETON = 5, // Only one instance in a process
+  STV_ELIMINATE = 6  // Removed from the symbol table of the output
+};
+
 // Symbol number.
 enum { STN_UNDEF = 0 };
 

@@ -1,0 +1,56 @@
+## Solaris uses the low 3 bits of st_other for the symbol visibility and adds
+## the EXPORTED, SINGLETON and ELIMINATE visibilities. Check that llvm-readelf
+## prints them like GNU readelf for an ELFOSABI_SOLARIS file, and that
+## llvm-readobj prints them too.
+
+# RUN: yaml2obj %s -o %t.sol
+# RUN: llvm-readelf --symbols %t.sol | FileCheck %s --check-prefix=GNU
+# RUN: llvm-readobj --symbols %t.sol | FileCheck %s --check-prefix=LLVM
+
+# GNU:      1: {{.*}} GLOBAL DEFAULT              1 default
+# GNU-NEXT: 2: {{.*}} GLOBAL HIDDEN               1 hidden
+# GNU-NEXT: 3: {{.*}} GLOBAL EXPORTED             1 exported
+# GNU-NEXT: 4: {{.*}} GLOBAL SINGLETON            1 singleton
+# GNU-NEXT: 5: {{.*}} GLOBAL ELIMINATE            1 eliminate
+# GNU-NEXT: 6: {{.*}} GLOBAL 7                    1 seven
+# GNU-NEXT: 7: {{.*}} GLOBAL EXPORTED [<other: 0x14>] 1 other
+
+# LLVM:      Name: exported
+# LLVM:      Other [ (0x4)
+# LLVM-NEXT:   STV_EXPORTED (0x4)
+# LLVM-NEXT: ]
+# LLVM:      Name: singleton
+# LLVM:      Other [ (0x5)
+# LLVM-NEXT:   STV_SINGLETON (0x5)
+# LLVM-NEXT: ]
+# LLVM:      Name: eliminate
+# LLVM:      Other [ (0x6)
+# LLVM-NEXT:   STV_ELIMINATE (0x6)
+# LLVM-NEXT: ]
+
+## Other systems use the low 2 bits of st_other for the visibility.
+# RUN: yaml2obj %s -DOSABI=ELFOSABI_NONE -o %t.none
+# RUN: llvm-readelf --symbols %t.none | FileCheck %s --check-prefix=NONE
+
+# NONE: 3: {{.*}} GLOBAL DEFAULT [<other: 0x4>]   1 exported
+# NONE: 4: {{.*}} GLOBAL INTERNAL [<other: 0x5>]  1 singleton
+# NONE: 5: {{.*}} GLOBAL HIDDEN [<other: 0x6>]    1 eliminate
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2MSB
+  OSABI:   [[OSABI=ELFOSABI_SOLARIS]]
+  Type:    ET_REL
+  Machine: EM_SPARCV9
+Sections:
+  - Name: .text
+    Type: SHT_PROGBITS
+Symbols:
+  - { Name: default,   Section: .text, Binding: STB_GLOBAL }
+  - { Name: hidden,    Section: .text, Binding: STB_GLOBAL, Other: [ 0x2 ] }
+  - { Name: exported,  Section: .text, Binding: STB_GLOBAL, Other: [ 0x4 ] }
+  - { Name: singleton, Section: .text, Binding: STB_GLOBAL, Other: [ 0x5 ] }
+  - { Name: eliminate, Section: .text, Binding: STB_GLOBAL, Other: [ 0x6 ] }
+  - { Name: seven,     Section: .text, Binding: STB_GLOBAL, Other: [ 0x7 ] }
+  - { Name: other,     Section: .text, Binding: STB_GLOBAL, Other: [ 0x14 ] }

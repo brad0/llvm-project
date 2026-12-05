@@ -185,6 +185,17 @@ struct NoteType {
 
 } // namespace
 
+// Solaris uses the low 3 bits of st_other for the symbol visibility. Other
+// systems use the low 2 bits.
+template <class ELFT> static bool isSolaris(const ELFFile<ELFT> &Obj) {
+  return Obj.getHeader().e_ident[ELF::EI_OSABI] == ELF::ELFOSABI_SOLARIS;
+}
+
+template <class ELFT>
+static unsigned getSymbolVisibilityMask(const ELFFile<ELFT> &Obj) {
+  return isSolaris(Obj) ? 0x7 : 0x3;
+}
+
 template <class ELFT> class Relocation {
 public:
   Relocation(const typename ELFT::Rel &R, bool IsMips64EL)
@@ -624,10 +635,12 @@ void ELFDumper<ELFT>::printSymbolsHelper(bool IsDynamic,
   if (Syms.empty())
     return;
 
-  // The st_other field has 2 logical parts. The first two bits hold the symbol
-  // visibility (STV_*) and the remainder hold other platform-specific values.
-  bool NonVisibilityBitsUsed =
-      llvm::any_of(Syms, [](const Elf_Sym &S) { return S.st_other & ~0x3; });
+  // The st_other field has 2 logical parts. The first two (three on Solaris)
+  // bits hold the symbol visibility (STV_*) and the remainder hold other
+  // platform-specific values.
+  const unsigned VisibilityMask = getSymbolVisibilityMask(this->Obj);
+  bool NonVisibilityBitsUsed = llvm::any_of(
+      Syms, [&](const Elf_Sym &S) { return S.st_other & ~VisibilityMask; });
 
   DataRegion<Elf_Word> ShndxTable =
       IsDynamic ? DataRegion<Elf_Word>(
@@ -1225,6 +1238,27 @@ constexpr EnumStringDef<unsigned, 2> ElfSymbolVisibilitiesDefs[] = {
 constexpr auto ElfSymbolVisibilities =
     BUILD_ENUM_STRINGS(ElfSymbolVisibilitiesDefs);
 
+constexpr EnumStringDef<unsigned, 2> ElfSolarisSymbolVisibilitiesDefs[] = {
+    {{"DEFAULT", "DEFAULT"}, ELF::STV_DEFAULT},
+    {{"INTERNAL", "INTERNAL"}, ELF::STV_INTERNAL},
+    {{"HIDDEN", "HIDDEN"}, ELF::STV_HIDDEN},
+    {{"PROTECTED", "PROTECTED"}, ELF::STV_PROTECTED},
+    {{"EXPORTED", "EXPORTED"}, ELF::STV_EXPORTED},
+    {{"SINGLETON", "SINGLETON"}, ELF::STV_SINGLETON},
+    {{"ELIMINATE", "ELIMINATE"}, ELF::STV_ELIMINATE}};
+constexpr auto ElfSolarisSymbolVisibilities =
+    BUILD_ENUM_STRINGS(ElfSolarisSymbolVisibilitiesDefs);
+
+template <class ELFT>
+static std::string getSymbolVisibilityName(const ELFFile<ELFT> &Obj,
+                                           uint8_t Other) {
+  unsigned Visibility = Other & getSymbolVisibilityMask(Obj);
+  if (isSolaris(Obj))
+    return EnumStrings(ElfSolarisSymbolVisibilities)
+        .toStringOrHex(Visibility, 1);
+  return EnumStrings(ElfSymbolVisibilities).toStringOrHex(Visibility, 1);
+}
+
 constexpr EnumStringDef<unsigned, 1> AMDGPUSymbolTypesDefs[] = {
     {{"AMDGPU_HSA_KERNEL"}, ELF::STT_AMDGPU_HSA_KERNEL}};
 constexpr auto AMDGPUSymbolTypes = BUILD_ENUM_STRINGS(AMDGPUSymbolTypesDefs);
@@ -1679,6 +1713,14 @@ constexpr EnumStringDef<unsigned, 2> ElfSymOtherFlagsDefs[] = {
     ENUM_ENT_1(STV_PROTECTED),
 };
 constexpr auto ElfSymOtherFlags = BUILD_ENUM_STRINGS(ElfSymOtherFlagsDefs);
+
+constexpr EnumStringDef<unsigned, 2> ElfSolarisSymOtherFlagsDefs[] = {
+    ENUM_ENT_1(STV_EXPORTED),
+    ENUM_ENT_1(STV_SINGLETON),
+    ENUM_ENT_1(STV_ELIMINATE),
+};
+constexpr auto ElfSolarisSymOtherFlags =
+    BUILD_ENUM_STRINGS(ElfSolarisSymOtherFlagsDefs);
 
 constexpr EnumStringDef<unsigned, 2> ElfMipsSymOtherFlagsDefs[] = {
     ENUM_ENT_1(STO_MIPS_OPTIONAL),
@@ -3484,6 +3526,9 @@ ELFDumper<ELFT>::getOtherFlagsFromSymbol(const Elf_Ehdr &Header,
   std::vector<const EnumString<unsigned, 2> *> SymOtherFlags;
   for (const auto &Entry : EnumStrings(ElfSymOtherFlags))
     SymOtherFlags.push_back(&Entry);
+  if (isSolaris(Obj))
+    for (const auto &Entry : EnumStrings(ElfSolarisSymOtherFlags))
+      SymOtherFlags.push_back(&Entry);
   if (Header.e_machine == EM_MIPS) {
     // Someone in their infinite wisdom decided to make STO_MIPS_MIPS16
     // flag overlap with other ST_MIPS_xxx flags. So consider both
@@ -4317,10 +4362,9 @@ void GNUELFDumper<ELFT>::printSymbol(const Elf_Sym &Symbol, unsigned SymIndex,
 
   Fields[4].Str =
       EnumStrings(ElfSymbolBindings).toStringOrHex(Symbol.getBinding(), 1);
-  Fields[5].Str = EnumStrings(ElfSymbolVisibilities)
-                      .toStringOrHex(Symbol.getVisibility(), 1);
+  Fields[5].Str = getSymbolVisibilityName(this->Obj, Symbol.st_other);
 
-  if (Symbol.st_other & ~0x3) {
+  if (Symbol.st_other & ~getSymbolVisibilityMask(this->Obj)) {
     if (this->Obj.getHeader().e_machine == ELF::EM_AARCH64) {
       uint8_t Other = Symbol.st_other & ~0x3;
       if (Other & STO_AARCH64_VARIANT_PCS) {
@@ -4382,8 +4426,7 @@ void GNUELFDumper<ELFT>::printHashedSymbol(const Elf_Sym *Symbol,
 
   Fields[5].Str =
       EnumStrings(ElfSymbolBindings).toString(Symbol->getBinding(), 1);
-  Fields[6].Str =
-      EnumStrings(ElfSymbolVisibilities).toString(Symbol->getVisibility(), 1);
+  Fields[6].Str = getSymbolVisibilityName(this->Obj, Symbol->st_other);
   Fields[7].Str = getSymbolSectionNdx(*Symbol, SymIndex, ShndxTable);
   Fields[8].Str =
       this->getFullSymbolName(*Symbol, SymIndex, ShndxTable, StrTable, true);
@@ -7873,7 +7916,7 @@ void LLVMELFDumper<ELFT>::printSymbolOtherField(const Elf_Sym &Symbol) const {
   auto SymOtherFlags =
       this->getOtherFlagsFromSymbol(this->Obj.getHeader(), Symbol);
   SmallVector<FlagEntry> SetFlags;
-  unsigned EnumMask = 0x3u;
+  unsigned EnumMask = getSymbolVisibilityMask(this->Obj);
   for (const auto *Flag : SymOtherFlags) {
     if (Flag->value() & EnumMask) {
       if ((Symbol.st_other & EnumMask) == Flag->value())
