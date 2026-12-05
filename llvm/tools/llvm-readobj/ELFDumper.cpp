@@ -4258,6 +4258,14 @@ std::string GNUELFDumper<ELFT>::getSymbolSectionNdx(
     break;
   }
   default:
+    // The MIPS small common and small undefined sections. These are the
+    // names GNU readelf prints.
+    if (this->Obj.getHeader().e_machine == ELF::EM_MIPS) {
+      if (SectionIndex == ELF::SHN_MIPS_SCOMMON)
+        return "SCOMMON";
+      if (SectionIndex == ELF::SHN_MIPS_SUNDEFINED)
+        return "SUNDEF";
+    }
     // Find if:
     // Processor specific
     if (SectionIndex >= ELF::SHN_LOPROC && SectionIndex <= ELF::SHN_HIPROC)

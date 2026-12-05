@@ -1,7 +1,7 @@
 ## Processor-specific values supported for e_machine are preserved.
 # RUN: yaml2obj -DMACHINE=EM_MIPS -DINDEX=SHN_MIPS_SCOMMON %s -o %t.mips
 # RUN: llvm-objcopy %t.mips %t1
-# RUN: llvm-readelf -s %t1 | FileCheck %s --check-prefix=KEEP -DNDX='PRC[0xff03]'
+# RUN: llvm-readelf -s %t1 | FileCheck %s --check-prefix=KEEP -DNDX=SCOMMON
 
 # KEEP: 1: {{.*}} [[NDX]] sym
 
