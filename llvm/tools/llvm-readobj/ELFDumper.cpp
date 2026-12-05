@@ -398,6 +398,7 @@ protected:
 
   void printAttributes(unsigned, std::unique_ptr<ELFAttributeParser>,
                        llvm::endianness);
+  void printGNUAttributes(std::unique_ptr<ELFAttributeParser>);
   void printMipsReginfo();
   void printMipsOptions();
 
@@ -2840,14 +2841,14 @@ template <class ELFT> void ELFDumper<ELFT>::printArchSpecificInfo() {
                     std::make_unique<MSP430AttributeParser>(&W),
                     llvm::endianness::little);
     break;
+  case EM_SPARC:
+  case EM_SPARC32PLUS:
+  case EM_SPARCV9:
+    printGNUAttributes(std::make_unique<SparcAttributeParser>(&W));
+    break;
   case EM_MIPS: {
-    // Like GNU readelf, print the GNU attributes first, if there are any.
-    if (llvm::any_of(cantFail(Obj.sections()), [](const Elf_Shdr &Sec) {
-          return Sec.sh_type == ELF::SHT_GNU_ATTRIBUTES;
-        }))
-      printAttributes(
-          ELF::SHT_GNU_ATTRIBUTES, std::make_unique<MipsAttributeParser>(&W),
-          Obj.isLE() ? llvm::endianness::little : llvm::endianness::big);
+    // Like GNU readelf, print the GNU attributes first.
+    printGNUAttributes(std::make_unique<MipsAttributeParser>(&W));
     printMipsABIFlags();
     printMipsOptions();
     printMipsReginfo();
@@ -2866,6 +2867,19 @@ template <class ELFT> void ELFDumper<ELFT>::printArchSpecificInfo() {
   default:
     break;
   }
+}
+
+template <class ELFT>
+void ELFDumper<ELFT>::printGNUAttributes(
+    std::unique_ptr<ELFAttributeParser> AttrParser) {
+  // Like GNU readelf, print nothing for a file without GNU attributes.
+  if (llvm::none_of(cantFail(Obj.sections()), [](const Elf_Shdr &Sec) {
+        return Sec.sh_type == ELF::SHT_GNU_ATTRIBUTES;
+      }))
+    return;
+  printAttributes(ELF::SHT_GNU_ATTRIBUTES, std::move(AttrParser),
+                  Obj.isLE() ? llvm::endianness::little
+                             : llvm::endianness::big);
 }
 
 template <class ELFT>

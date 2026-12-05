@@ -87,3 +87,55 @@ Error MipsAttributeParser::machineHandler(uint64_t Tag, bool &Handled) {
     return Error::success();
   }
 }
+
+static constexpr TagNameItem SparcTagNames[] = {
+    {SparcAttrs::Tag_GNU_Sparc_HWCAPS, "Tag_GNU_Sparc_HWCAPS"},
+    {SparcAttrs::Tag_GNU_Sparc_HWCAPS2, "Tag_GNU_Sparc_HWCAPS2"},
+    {GNUAttrs::Tag_compatibility, "Tag_compatibility"},
+};
+
+TagNameMap SparcAttributeParser::getTagNames() { return SparcTagNames; }
+
+// Prints the names of the hardware capabilities in Value, separated by '|',
+// like GNU readelf.
+Error SparcAttributeParser::hwcapsAttribute(
+    unsigned Tag, ArrayRef<std::pair<unsigned, const char *>> Bits) {
+  uint64_t Value = de.getULEB128(cursor);
+  std::string Desc;
+  for (auto [Bit, Name] : Bits) {
+    if (!(Value & Bit))
+      continue;
+    if (!Desc.empty())
+      Desc += '|';
+    Desc += Name;
+  }
+  printAttribute(Tag, Value, Desc);
+  return Error::success();
+}
+
+Error SparcAttributeParser::machineHandler(uint64_t Tag, bool &Handled) {
+  Handled = true;
+  switch (Tag) {
+  case SparcAttrs::Tag_GNU_Sparc_HWCAPS: {
+    static const std::pair<unsigned, const char *> Bits[] = {
+        {0x00001, "mul32"},  {0x00002, "div32"},      {0x00004, "fsmuld"},
+        {0x00008, "v8plus"}, {0x00010, "popc"},       {0x00020, "vis"},
+        {0x00040, "vis2"},   {0x00080, "ASIBlkInit"}, {0x00100, "fmaf"},
+        {0x00400, "vis3"},   {0x00800, "hpc"},        {0x01000, "random"},
+        {0x02000, "trans"},  {0x04000, "fjfmau"},     {0x08000, "ima"},
+        {0x10000, "cspare"}};
+    return hwcapsAttribute(Tag, Bits);
+  }
+  case SparcAttrs::Tag_GNU_Sparc_HWCAPS2: {
+    static const std::pair<unsigned, const char *> Bits[] = {
+        {0x00001, "fjathplus"}, {0x00002, "vis3b"}, {0x00004, "adp"},
+        {0x00008, "sparc5"},    {0x00010, "mwait"}, {0x00020, "xmpmul"},
+        {0x00040, "xmont2"},    {0x00080, "nsec"},  {0x01000, "fjathhpc"},
+        {0x02000, "fjdes"},     {0x10000, "fjaes"}};
+    return hwcapsAttribute(Tag, Bits);
+  }
+  default:
+    Handled = false;
+    return Error::success();
+  }
+}

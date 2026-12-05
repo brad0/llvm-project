@@ -1,0 +1,62 @@
+## Check that llvm-readobj -A and llvm-readelf -A decode the GNU attributes in
+## the SHT_GNU_ATTRIBUTES section of SPARC files, with the hardware capability
+## names GNU readelf uses.
+
+## The attributes are: Tag_GNU_Sparc_HWCAPS with all the known bits set,
+## Tag_GNU_Sparc_HWCAPS2 with all the known bits set, Tag_GNU_Sparc_HWCAPS = 0
+## and Tag_GNU_Sparc_HWCAPS with an unknown bit set.
+# RUN: yaml2obj %s -DMACHINE=EM_SPARCV9 -o %t.v9
+# RUN: llvm-readobj -A %t.v9 | FileCheck %s
+# RUN: llvm-readelf -A %t.v9 | FileCheck %s
+# RUN: yaml2obj %s -DCLASS=ELFCLASS32 -DMACHINE=EM_SPARC32PLUS -o %t.v8plus
+# RUN: llvm-readelf -A %t.v8plus | FileCheck %s
+# RUN: yaml2obj %s -DCLASS=ELFCLASS32 -DMACHINE=EM_SPARC -o %t.v8
+# RUN: llvm-readelf -A %t.v8 | FileCheck %s
+
+# CHECK:      FileAttributes {
+# CHECK-NEXT:   Attribute {
+# CHECK-NEXT:     Tag: 4
+# CHECK-NEXT:     Value: 130559
+# CHECK-NEXT:     TagName: GNU_Sparc_HWCAPS
+# CHECK-NEXT:     Description: mul32|div32|fsmuld|v8plus|popc|vis|vis2|ASIBlkInit|fmaf|vis3|hpc|random|trans|fjfmau|ima|cspare
+# CHECK-NEXT:   }
+# CHECK-NEXT:   Attribute {
+# CHECK-NEXT:     Tag: 8
+# CHECK-NEXT:     Value: 78079
+# CHECK-NEXT:     TagName: GNU_Sparc_HWCAPS2
+# CHECK-NEXT:     Description: fjathplus|vis3b|adp|sparc5|mwait|xmpmul|xmont2|nsec|fjathhpc|fjdes|fjaes
+# CHECK-NEXT:   }
+# CHECK-NEXT:   Attribute {
+# CHECK-NEXT:     Tag: 4
+# CHECK-NEXT:     Value: 0
+# CHECK-NEXT:     TagName: GNU_Sparc_HWCAPS
+# CHECK-NEXT:   }
+# CHECK-NEXT:   Attribute {
+# CHECK-NEXT:     Tag: 4
+# CHECK-NEXT:     Value: 512
+# CHECK-NEXT:     TagName: GNU_Sparc_HWCAPS
+# CHECK-NEXT:   }
+# CHECK-NEXT: }
+
+## Check that nothing is printed for a file without a SHT_GNU_ATTRIBUTES
+## section.
+# RUN: yaml2obj %s --docnum=2 -o %t.none
+# RUN: llvm-readelf -A %t.none | count 0
+
+--- !ELF
+FileHeader:
+  Class:   [[CLASS=ELFCLASS64]]
+  Data:    ELFDATA2MSB
+  Type:    ET_REL
+  Machine: [[MACHINE]]
+Sections:
+  - Name:    .gnu.attributes
+    Type:    SHT_GNU_ATTRIBUTES
+    Content: "410000001a676e7500010000001204fffb0708ffe1040400048004"
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2MSB
+  Type:    ET_REL
+  Machine: EM_SPARCV9

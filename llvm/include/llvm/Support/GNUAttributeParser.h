@@ -27,6 +27,13 @@ enum AttrType : unsigned {
 };
 } // namespace GNUAttrs
 
+namespace SparcAttrs {
+enum AttrType : unsigned {
+  Tag_GNU_Sparc_HWCAPS = 4,
+  Tag_GNU_Sparc_HWCAPS2 = 8,
+};
+} // namespace SparcAttrs
+
 /// Parses the "gnu" vendor attributes. Like GNU readelf, a tag that is not
 /// known has a string value if it is odd and an integer value if it is even.
 class LLVM_ABI GNUAttributeParser : public ELFCompactAttrParser {
@@ -57,6 +64,20 @@ public:
   MipsAttributeParser(ScopedPrinter *SW)
       : GNUAttributeParser(SW, getTagNames()) {}
   MipsAttributeParser() : GNUAttributeParser(getTagNames()) {}
+};
+
+/// Parses the SPARC "gnu" vendor attributes.
+class LLVM_ABI SparcAttributeParser : public GNUAttributeParser {
+  Error machineHandler(uint64_t Tag, bool &Handled) override;
+  Error hwcapsAttribute(unsigned Tag,
+                        ArrayRef<std::pair<unsigned, const char *>> Bits);
+
+public:
+  static TagNameMap getTagNames();
+
+  SparcAttributeParser(ScopedPrinter *SW)
+      : GNUAttributeParser(SW, getTagNames()) {}
+  SparcAttributeParser() : GNUAttributeParser(getTagNames()) {}
 };
 } // namespace llvm
 
