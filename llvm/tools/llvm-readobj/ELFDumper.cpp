@@ -45,6 +45,7 @@
 #include "llvm/Support/AArch64AttributeParser.h"
 #include "llvm/Support/ARMAttributeParser.h"
 #include "llvm/Support/Casting.h"
+#include "llvm/Support/Chrono.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -2333,30 +2334,41 @@ std::string ELFDumper<ELFT>::getDynamicEntry(uint64_t Type,
     switch (Type) {
     case DT_MIPS_RLD_VERSION:
     case DT_MIPS_LOCAL_GOTNO:
+    case DT_MIPS_CONFLICTNO:
+    case DT_MIPS_LIBLISTNO:
     case DT_MIPS_SYMTABNO:
     case DT_MIPS_UNREFEXTNO:
+    case DT_MIPS_HIPAGENO:
+    case DT_MIPS_DELTA_CLASS_NO:
+    case DT_MIPS_DELTA_INSTANCE_NO:
+    case DT_MIPS_DELTA_RELOC_NO:
+    case DT_MIPS_DELTA_SYM_NO:
+    case DT_MIPS_DELTA_CLASSSYM_NO:
+    case DT_MIPS_COMPACT_SIZE:
       return std::to_string(Value);
-    case DT_MIPS_TIME_STAMP:
-    case DT_MIPS_ICHECKSUM:
+    case DT_MIPS_TIME_STAMP: {
+      // Print the time stamp in UTC like GNU readelf. A value that is too
+      // large to convert is printed as corrupt.
+      using namespace std::chrono;
+      if (Value > uint64_t(duration_cast<seconds>(nanoseconds::max()).count()))
+        return "Time Stamp: <corrupt>";
+      return formatv("Time Stamp: {0:%Y-%m-%dT%H:%M:%S}", sys::toUtcTime(Value))
+          .str();
+    }
     case DT_MIPS_IVERSION:
+      return ("Interface Version: " + getDynamicString(Value)).str();
+    case DT_MIPS_ICHECKSUM:
     case DT_MIPS_BASE_ADDRESS:
     case DT_MIPS_MSYM:
     case DT_MIPS_CONFLICT:
     case DT_MIPS_LIBLIST:
-    case DT_MIPS_CONFLICTNO:
-    case DT_MIPS_LIBLISTNO:
     case DT_MIPS_GOTSYM:
-    case DT_MIPS_HIPAGENO:
     case DT_MIPS_RLD_MAP:
     case DT_MIPS_DELTA_CLASS:
-    case DT_MIPS_DELTA_CLASS_NO:
     case DT_MIPS_DELTA_INSTANCE:
     case DT_MIPS_DELTA_RELOC:
-    case DT_MIPS_DELTA_RELOC_NO:
     case DT_MIPS_DELTA_SYM:
-    case DT_MIPS_DELTA_SYM_NO:
     case DT_MIPS_DELTA_CLASSSYM:
-    case DT_MIPS_DELTA_CLASSSYM_NO:
     case DT_MIPS_CXX_FLAGS:
     case DT_MIPS_PIXIE_INIT:
     case DT_MIPS_SYMBOL_LIB:
@@ -2370,7 +2382,6 @@ std::string ELFDumper<ELFT>::getDynamicEntry(uint64_t Type,
     case DT_MIPS_INTERFACE_SIZE:
     case DT_MIPS_RLD_TEXT_RESOLVE_ADDR:
     case DT_MIPS_PERF_SUFFIX:
-    case DT_MIPS_COMPACT_SIZE:
     case DT_MIPS_GP_VALUE:
     case DT_MIPS_AUX_DYNAMIC:
     case DT_MIPS_PLTGOT:
@@ -2379,7 +2390,10 @@ std::string ELFDumper<ELFT>::getDynamicEntry(uint64_t Type,
     case DT_MIPS_XHASH:
       return FormatHexValue(Value);
     case DT_MIPS_FLAGS:
-      return FormatFlags(Value, ElfDynamicDTMipsFlags);
+      // Like GNU readelf, print NONE for 0.
+      if (Value == 0)
+        return "NONE";
+      return StringRef(FormatFlags(Value, ElfDynamicDTMipsFlags)).rtrim().str();
     default:
       break;
     }

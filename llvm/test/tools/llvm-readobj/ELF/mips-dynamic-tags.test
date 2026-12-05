@@ -1,0 +1,66 @@
+## Check how the values of some MIPS dynamic tags are printed. They are
+## printed like GNU readelf prints them.
+
+# RUN: yaml2obj %s -o %t
+# RUN: llvm-readelf --dynamic-table %t 2>&1 | FileCheck %s --check-prefix=GNU
+# RUN: llvm-readobj --dynamic-table %t 2>&1 | FileCheck %s --check-prefix=LLVM
+
+# GNU:      (MIPS_IVERSION)     Interface Version: lib.so.1
+# GNU-NEXT: (MIPS_FLAGS)        NONE
+# GNU-NEXT: (MIPS_TIME_STAMP)   Time Stamp: 1970-01-01T00:00:00
+# GNU-NEXT: (MIPS_TIME_STAMP)   Time Stamp: 2106-02-07T06:28:15
+# GNU-NEXT: (MIPS_TIME_STAMP)   Time Stamp: 2106-02-07T06:28:16
+# GNU-NEXT: (MIPS_TIME_STAMP)   Time Stamp: <corrupt>
+
+# LLVM:      MIPS_IVERSION     Interface Version: lib.so.1
+# LLVM-NEXT: MIPS_FLAGS        NONE
+# LLVM-NEXT: MIPS_TIME_STAMP   Time Stamp: 1970-01-01T00:00:00
+# LLVM-NEXT: MIPS_TIME_STAMP   Time Stamp: 2106-02-07T06:28:15
+# LLVM-NEXT: MIPS_TIME_STAMP   Time Stamp: 2106-02-07T06:28:16
+# LLVM-NEXT: MIPS_TIME_STAMP   Time Stamp: <corrupt>
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2MSB
+  Type:    ET_DYN
+  Machine: EM_MIPS
+Sections:
+  - Name:    .dynstr
+    Type:    SHT_STRTAB
+    Flags:   [ SHF_ALLOC ]
+    Address: 0x1000
+    Content: "006c69622e736f2e3100"
+  - Name:    .dynamic
+    Type:    SHT_DYNAMIC
+    Flags:   [ SHF_ALLOC ]
+    Address: 0x1100
+    Entries:
+      - Tag:   DT_STRTAB
+        Value: 0x1000
+      - Tag:   DT_STRSZ
+        Value: 10
+      - Tag:   DT_MIPS_IVERSION
+        Value: 1
+      - Tag:   DT_MIPS_FLAGS
+        Value: 0
+      - Tag:   DT_MIPS_TIME_STAMP
+        Value: 0
+      - Tag:   DT_MIPS_TIME_STAMP
+        Value: 0xffffffff
+      - Tag:   DT_MIPS_TIME_STAMP
+        Value: 0x100000000
+## A time stamp that is too large to convert.
+      - Tag:   DT_MIPS_TIME_STAMP
+        Value: 0x7fffffffffffffff
+      - Tag:   DT_NULL
+        Value: 0
+ProgramHeaders:
+  - Type:     PT_LOAD
+    VAddr:    0x1000
+    FirstSec: .dynstr
+    LastSec:  .dynamic
+  - Type:     PT_DYNAMIC
+    VAddr:    0x1100
+    FirstSec: .dynamic
+    LastSec:  .dynamic
