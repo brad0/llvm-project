@@ -189,7 +189,7 @@ template <class ELFT> class Relocation {
 public:
   Relocation(const typename ELFT::Rel &R, bool IsMips64EL)
       : Type(R.getType(IsMips64EL)), Symbol(R.getSymbol(IsMips64EL)),
-        Offset(R.r_offset), Info(R.r_info) {}
+        Offset(R.r_offset), Info(R.getRInfo(IsMips64EL)) {}
 
   Relocation(const typename ELFT::Rela &R, bool IsMips64EL)
       : Relocation((const typename ELFT::Rel &)R, IsMips64EL) {

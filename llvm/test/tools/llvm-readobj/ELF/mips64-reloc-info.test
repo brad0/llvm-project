@@ -1,0 +1,42 @@
+## Check that llvm-readelf prints the decoded r_info value of MIPS64
+## relocations, like GNU readelf. Little-endian MIPS64 stores the r_info
+## field as a 32-bit little-endian symbol index followed by the special
+## symbol and the three relocation types, so its bytes must not be printed
+## as one 64-bit number.
+
+# RUN: yaml2obj %s -DDATA=ELFDATA2LSB -o %t-le
+# RUN: llvm-readelf --relocations %t-le | FileCheck %s
+# RUN: yaml2obj %s -DDATA=ELFDATA2MSB -o %t-be
+# RUN: llvm-readelf --relocations %t-be | FileCheck %s
+
+# CHECK:      Relocation section '.rela.text' at offset {{.*}} contains 2 entries:
+# CHECK-NEXT:     Offset             Info             Type
+# CHECK-NEXT: 0000000000000000  0000000101051807 R_MIPS_GPREL16
+# CHECK:      0000000000000008  0000000100000012 R_MIPS_64
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    [[DATA]]
+  Type:    ET_REL
+  Machine: EM_MIPS
+Sections:
+  - Name: .text
+    Type: SHT_PROGBITS
+    Size: 16
+  - Name: .rela.text
+    Type: SHT_RELA
+    Info: .text
+    Relocations:
+      - Offset:  0
+        Symbol:  sym
+        Type:    R_MIPS_GPREL16
+        Type2:   R_MIPS_SUB
+        Type3:   R_MIPS_HI16
+        SpecSym: RSS_GP
+      - Offset:  8
+        Symbol:  sym
+        Type:    R_MIPS_64
+Symbols:
+  - Name:    sym
+    Binding: STB_GLOBAL
