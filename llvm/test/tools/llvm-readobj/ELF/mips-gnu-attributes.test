@@ -1,0 +1,101 @@
+## Check that llvm-readobj -A and llvm-readelf -A decode the GNU attributes
+## in the SHT_GNU_ATTRIBUTES section of MIPS files, with the names GNU readelf
+## uses.
+
+## The attributes are: Tag_GNU_MIPS_ABI_FP = 1, Tag_GNU_MIPS_ABI_MSA = 1,
+## Tag_GNU_MIPS_ABI_FP = 9 (unknown), Tag_compatibility = 1, "foo",
+## tag 6 = 7 and tag 5 = "bar". Like GNU readelf, a tag that is not known has
+## an integer value if it is even and a string value if it is odd.
+# RUN: yaml2obj %s -DDATA=ELFDATA2LSB \
+# RUN:   -DCONTENT=4120000000676e750001180000000401080104092001666f6f0006070562617200 -o %t.le
+# RUN: llvm-readobj -A %t.le | FileCheck %s
+# RUN: llvm-readelf -A %t.le | FileCheck %s
+# RUN: yaml2obj %s -DDATA=ELFDATA2MSB \
+# RUN:   -DCONTENT=4100000020676e750001000000180401080104092001666f6f0006070562617200 -o %t.be
+# RUN: llvm-readobj -A %t.be | FileCheck %s
+# RUN: llvm-readelf -A %t.be | FileCheck %s
+
+# CHECK:      BuildAttributes {
+# CHECK-NEXT:   FormatVersion: 0x41
+# CHECK-NEXT:   Section 1 {
+# CHECK-NEXT:     SectionLength: 32
+# CHECK-NEXT:     Vendor: gnu
+# CHECK-NEXT:     Tag: Tag_File (0x1)
+# CHECK-NEXT:     Size: 24
+# CHECK-NEXT:     FileAttributes {
+# CHECK-NEXT:       Attribute {
+# CHECK-NEXT:         Tag: 4
+# CHECK-NEXT:         Value: 1
+# CHECK-NEXT:         TagName: GNU_MIPS_ABI_FP
+# CHECK-NEXT:         Description: Hard float (double precision)
+# CHECK-NEXT:       }
+# CHECK-NEXT:       Attribute {
+# CHECK-NEXT:         Tag: 8
+# CHECK-NEXT:         Value: 1
+# CHECK-NEXT:         TagName: GNU_MIPS_ABI_MSA
+# CHECK-NEXT:         Description: 128-bit MSA
+# CHECK-NEXT:       }
+# CHECK-NEXT:       Attribute {
+# CHECK-NEXT:         Tag: 4
+# CHECK-NEXT:         Value: 9
+# CHECK-NEXT:         TagName: GNU_MIPS_ABI_FP
+# CHECK-NEXT:       }
+# CHECK-NEXT:       Attribute {
+# CHECK-NEXT:         Tag: 32
+# CHECK-NEXT:         TagName: compatibility
+# CHECK-NEXT:         Flag: 1
+# CHECK-NEXT:         Vendor: foo
+# CHECK-NEXT:       }
+# CHECK-NEXT:       Attribute {
+# CHECK-NEXT:         Tag: 6
+# CHECK-NEXT:         Value: 7
+# CHECK-NEXT:       }
+# CHECK-NEXT:       Attribute {
+# CHECK-NEXT:         Tag: 5
+# CHECK-NEXT:         Value: bar
+# CHECK-NEXT:       }
+# CHECK-NEXT:     }
+# CHECK-NEXT:   }
+# CHECK-NEXT: }
+
+## Check the names of all the values.
+# RUN: yaml2obj %s -DDATA=ELFDATA2LSB \
+# RUN:   -DCONTENT=4123000000676e7500011b00000004000401040204030404040504060407040808000801 -o %t.values
+# RUN: llvm-readelf -A %t.values | FileCheck %s --check-prefix=VALUES
+
+# VALUES:      Description: Hard or soft float
+# VALUES:      Description: Hard float (double precision)
+# VALUES:      Description: Hard float (single precision)
+# VALUES:      Description: Soft float
+# VALUES:      Description: Hard float (MIPS32r2 64-bit FPU 12 callee-saved)
+# VALUES:      Description: Hard float (32-bit CPU, Any FPU)
+# VALUES:      Description: Hard float (32-bit CPU, 64-bit FPU)
+# VALUES:      Description: Hard float compat (32-bit CPU, 64-bit FPU)
+# VALUES:      Description: NaN 2008 compatibility
+# VALUES:      Description: Any MSA or not
+# VALUES:      Description: 128-bit MSA
+
+## Check that nothing is printed for the attributes of a file without a
+## SHT_GNU_ATTRIBUTES section.
+# RUN: yaml2obj %s --docnum=2 -o %t.none
+# RUN: llvm-readelf -A %t.none | FileCheck %s --check-prefix=NONE --implicit-check-not=BuildAttributes
+
+# NONE: There is no .MIPS.options section in the file.
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    [[DATA]]
+  Type:    ET_REL
+  Machine: EM_MIPS
+Sections:
+  - Name:    .gnu.attributes
+    Type:    SHT_GNU_ATTRIBUTES
+    Content: "[[CONTENT]]"
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_MIPS

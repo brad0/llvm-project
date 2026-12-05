@@ -51,6 +51,7 @@
 #include "llvm/Support/Format.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/FormattedStream.h"
+#include "llvm/Support/GNUAttributeParser.h"
 #include "llvm/Support/HexagonAttributeParser.h"
 #include "llvm/Support/LEB128.h"
 #include "llvm/Support/MSP430AttributeParser.h"
@@ -2840,6 +2841,13 @@ template <class ELFT> void ELFDumper<ELFT>::printArchSpecificInfo() {
                     llvm::endianness::little);
     break;
   case EM_MIPS: {
+    // Like GNU readelf, print the GNU attributes first, if there are any.
+    if (llvm::any_of(cantFail(Obj.sections()), [](const Elf_Shdr &Sec) {
+          return Sec.sh_type == ELF::SHT_GNU_ATTRIBUTES;
+        }))
+      printAttributes(
+          ELF::SHT_GNU_ATTRIBUTES, std::make_unique<MipsAttributeParser>(&W),
+          Obj.isLE() ? llvm::endianness::little : llvm::endianness::big);
     printMipsABIFlags();
     printMipsOptions();
     printMipsReginfo();

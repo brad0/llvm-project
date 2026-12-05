@@ -227,6 +227,7 @@ add_llvm_component_library(LLVMSupport
   FoldingSet.cpp
   FormattedStream.cpp
   FormatVariadic.cpp
+  GNUAttributeParser.cpp
   GlobPattern.cpp
   GraphWriter.cpp
   HexagonAttributeParser.cpp
