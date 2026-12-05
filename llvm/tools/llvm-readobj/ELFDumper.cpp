@@ -4291,6 +4291,15 @@ std::string GNUELFDumper<ELFT>::getSymbolSectionNdx(
   return to_string(format_decimal(SectionIndex, 3)) + Extra;
 }
 
+// Return true if the non-visibility bits of a PPC64 st_other value only hold
+// a local entry point value that GNU readelf decodes (1 to 6).
+static bool isPPC64LocalEntry(uint8_t Other) {
+  if (Other & ~(STO_PPC64_LOCAL_MASK | 0x3))
+    return false;
+  unsigned Val = (Other & STO_PPC64_LOCAL_MASK) >> STO_PPC64_LOCAL_BIT;
+  return Val >= 1 && Val <= 6;
+}
+
 template <class ELFT>
 void GNUELFDumper<ELFT>::printSymbol(const Elf_Sym &Symbol, unsigned SymIndex,
                                      DataRegion<Elf_Word> ShndxTable,
@@ -4339,6 +4348,15 @@ void GNUELFDumper<ELFT>::printSymbol(const Elf_Sym &Symbol, unsigned SymIndex,
           Fields[5].Str.append(" | " + utohexstr(Other, /*LowerCase=*/true));
         Fields[5].Str.append("]");
       }
+    } else if (this->Obj.getHeader().e_machine == ELF::EM_PPC64 &&
+               isPPC64LocalEntry(Symbol.st_other)) {
+      // Like GNU readelf, print the local entry point offset in bytes. Value 1
+      // has no offset and is printed as 1.
+      unsigned Val =
+          (Symbol.st_other & STO_PPC64_LOCAL_MASK) >> STO_PPC64_LOCAL_BIT;
+      int64_t Offset =
+          Val == 1 ? 1 : decodePPC64LocalEntryOffset(Symbol.st_other);
+      Fields[5].Str += " [<localentry>: " + itostr(Offset) + "]";
     } else {
       Fields[5].Str +=
           " [<other: " + to_string(format_hex(Symbol.st_other, 2)) + ">]";

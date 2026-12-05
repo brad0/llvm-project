@@ -1,0 +1,45 @@
+## Check that llvm-readelf prints the PPC64 local entry point offset in
+## st_other like GNU readelf does. Values that GNU readelf does not decode
+## are printed as a number.
+
+# RUN: yaml2obj %s -o %t.o
+# RUN: llvm-readelf --symbols %t.o | FileCheck %s
+
+# CHECK:      Symbol table '.symtab' contains 13 entries:
+# CHECK:       1: {{.*}} NOTYPE GLOBAL DEFAULT   [<localentry>: 1]  1 le1
+# CHECK-NEXT:  2: {{.*}} NOTYPE GLOBAL DEFAULT   [<localentry>: 4]  1 le4
+# CHECK-NEXT:  3: {{.*}} NOTYPE GLOBAL DEFAULT   [<localentry>: 8]  1 le8
+# CHECK-NEXT:  4: {{.*}} NOTYPE GLOBAL DEFAULT   [<localentry>: 16] 1 le16
+# CHECK-NEXT:  5: {{.*}} NOTYPE GLOBAL DEFAULT   [<localentry>: 32] 1 le32
+# CHECK-NEXT:  6: {{.*}} NOTYPE GLOBAL DEFAULT   [<localentry>: 64] 1 le64
+# CHECK-NEXT:  7: {{.*}} NOTYPE GLOBAL HIDDEN    [<localentry>: 1]  1 hidden
+# CHECK-NEXT:  8: {{.*}} NOTYPE GLOBAL PROTECTED [<localentry>: 8]  1 protected
+## 7 is reserved.
+# CHECK-NEXT:  9: {{.*}} NOTYPE GLOBAL DEFAULT   [<other: 0xe0>]    1 reserved
+## Other bits set.
+# CHECK-NEXT: 10: {{.*}} NOTYPE GLOBAL DEFAULT   [<other: 0x24>]    1 other1
+# CHECK-NEXT: 11: {{.*}} NOTYPE GLOBAL DEFAULT   [<other: 0x64>]    1 other8
+# CHECK-NEXT: 12: {{.*}} NOTYPE GLOBAL DEFAULT   [<other: 0x10>]    1 other
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_PPC64
+Sections:
+  - Name: .text
+    Type: SHT_PROGBITS
+Symbols:
+  - { Name: le1,       Section: .text, Binding: STB_GLOBAL, Other: [ 0x20 ] }
+  - { Name: le4,       Section: .text, Binding: STB_GLOBAL, Other: [ 0x40 ] }
+  - { Name: le8,       Section: .text, Binding: STB_GLOBAL, Other: [ 0x60 ] }
+  - { Name: le16,      Section: .text, Binding: STB_GLOBAL, Other: [ 0x80 ] }
+  - { Name: le32,      Section: .text, Binding: STB_GLOBAL, Other: [ 0xa0 ] }
+  - { Name: le64,      Section: .text, Binding: STB_GLOBAL, Other: [ 0xc0 ] }
+  - { Name: hidden,    Section: .text, Binding: STB_GLOBAL, Other: [ 0x20, STV_HIDDEN ] }
+  - { Name: protected, Section: .text, Binding: STB_GLOBAL, Other: [ 0x60, STV_PROTECTED ] }
+  - { Name: reserved,  Section: .text, Binding: STB_GLOBAL, Other: [ 0xe0 ] }
+  - { Name: other1,    Section: .text, Binding: STB_GLOBAL, Other: [ 0x24 ] }
+  - { Name: other8,    Section: .text, Binding: STB_GLOBAL, Other: [ 0x64 ] }
+  - { Name: other,     Section: .text, Binding: STB_GLOBAL, Other: [ 0x10 ] }

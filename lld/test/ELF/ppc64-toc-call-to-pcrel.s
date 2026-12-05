@@ -24,9 +24,9 @@
 # a local function with st_other=1, a TOC save stub is inserted.
 
 # SYMBOL: Symbol table '.symtab' contains 7 entries
-# SYMBOL: 10010000     0 NOTYPE  LOCAL  DEFAULT [<other: 0x20>]   1 callee
-# SYMBOL: 10020000     0 NOTYPE  LOCAL  DEFAULT [<other: 0x60>]   2 caller
-# SYMBOL: 10020020     0 NOTYPE  LOCAL  DEFAULT [<other: 0x60>]   2 caller_14
+# SYMBOL: 10010000     0 NOTYPE  LOCAL  DEFAULT [<localentry>: 1]   1 callee
+# SYMBOL: 10020000     0 NOTYPE  LOCAL  DEFAULT [<localentry>: 8]   2 caller
+# SYMBOL: 10020020     0 NOTYPE  LOCAL  DEFAULT [<localentry>: 8]   2 caller_14
 # SYMBOL: 10020040     8 FUNC    LOCAL  DEFAULT                   2 __toc_save_callee
 
 # CHECK-LABEL: <callee>:

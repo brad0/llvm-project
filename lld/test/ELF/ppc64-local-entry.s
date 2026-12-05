@@ -39,4 +39,4 @@ _start:
 
 ## We expect st_other to be 0x60: localentry = 011 (gep + 2 instructions),
 ## reserved = 000, visibility = 00 (STV_DEFAULT).
-# CHECK: FUNC    GLOBAL DEFAULT [<other: 0x60>] [[#]] _start
+# CHECK: FUNC    GLOBAL DEFAULT [<localentry>: 8] [[#]] _start
