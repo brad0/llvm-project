@@ -263,6 +263,10 @@ Sections:
 
 # EM_PPC64:      - Tag:             DT_PPC64_GLINK
 # EM_PPC64-NEXT:   Value:           0x1
+# EM_PPC64-NEXT: - Tag:             DT_PPC64_OPD
+# EM_PPC64-NEXT:   Value:           0x2
+# EM_PPC64-NEXT: - Tag:             DT_PPC64_OPDSZ
+# EM_PPC64-NEXT:   Value:           0x3
 
 --- !ELF
 FileHeader:
@@ -276,6 +280,10 @@ Sections:
     Entries:
       - Tag:             DT_PPC64_GLINK
         Value:           0x0000000000000001
+      - Tag:             DT_PPC64_OPD
+        Value:           0x0000000000000002
+      - Tag:             DT_PPC64_OPDSZ
+        Value:           0x0000000000000003
 
 ## Check we can handle AARCH64 specific tags.
 # RUN: yaml2obj --docnum=5 %s -o %t2

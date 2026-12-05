@@ -317,15 +317,21 @@ ProgramHeaders:
 # RUN: llvm-readobj --dynamic-table %t.ppc64 | FileCheck %s --check-prefix=LLVM-PPC64
 # RUN: llvm-readelf --dynamic-table %t.ppc64 | FileCheck %s --check-prefix=GNU-PPC64
 
-# LLVM-PPC64:      DynamicSection [ (2 entries)
+# LLVM-PPC64:      DynamicSection [ (5 entries)
 # LLVM-PPC64-NEXT:   Tag                Type        Name/Value
 # LLVM-PPC64-NEXT:   0x0000000070000000 PPC64_GLINK 0x1000
+# LLVM-PPC64-NEXT:   0x0000000070000001 PPC64_OPD   0x2000
+# LLVM-PPC64-NEXT:   0x0000000070000002 PPC64_OPDSZ 0x30
+# LLVM-PPC64-NEXT:   0x0000000070000003 PPC64_OPT   0x3
 # LLVM-PPC64-NEXT:   0x0000000000000000 NULL        0x0
 # LLVM-PPC64-NEXT: ]
 
-# GNU-PPC64:      Dynamic section at offset {{.*}} contains 2 entries:
+# GNU-PPC64:      Dynamic section at offset {{.*}} contains 5 entries:
 # GNU-PPC64-NEXT:   Tag                Type          Name/Value
 # GNU-PPC64-NEXT:   0x0000000070000000 (PPC64_GLINK) 0x1000
+# GNU-PPC64-NEXT:   0x0000000070000001 (PPC64_OPD)   0x2000
+# GNU-PPC64-NEXT:   0x0000000070000002 (PPC64_OPDSZ) 0x30
+# GNU-PPC64-NEXT:   0x0000000070000003 (PPC64_OPT)   0x3
 # GNU-PPC64-NEXT:   0x0000000000000000 (NULL)        0x0
 
 --- !ELF
@@ -340,6 +346,12 @@ Sections:
     Entries:
       - Tag:   DT_PPC64_GLINK
         Value: 0x1000
+      - Tag:   DT_PPC64_OPD
+        Value: 0x2000
+      - Tag:   DT_PPC64_OPDSZ
+        Value: 0x30
+      - Tag:   DT_PPC64_OPT
+        Value: 0x3
       - Tag:   DT_NULL
         Value: 0
 ProgramHeaders:
