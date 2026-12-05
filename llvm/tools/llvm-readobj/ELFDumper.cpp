@@ -1470,17 +1470,16 @@ constexpr EnumStringDef<unsigned, 2> ElfHeaderMipsFlagsDefs[] = {
     ENUM_ENT(EF_MIPS_NOREORDER, "noreorder"),
     ENUM_ENT(EF_MIPS_PIC, "pic"),
     ENUM_ENT(EF_MIPS_CPIC, "cpic"),
+    ENUM_ENT(EF_MIPS_UCODE, "ugen_reserved"),
     ENUM_ENT(EF_MIPS_ABI2, "abi2"),
+    ENUM_ENT(EF_MIPS_OPTIONS_FIRST, "odk first"),
     ENUM_ENT(EF_MIPS_32BITMODE, "32bitmode"),
-    ENUM_ENT(EF_MIPS_FP64, "fp64"),
     ENUM_ENT(EF_MIPS_NAN2008, "nan2008"),
-    ENUM_ENT(EF_MIPS_ABI_O32, "o32"),
-    ENUM_ENT(EF_MIPS_ABI_O64, "o64"),
-    ENUM_ENT(EF_MIPS_ABI_EABI32, "eabi32"),
-    ENUM_ENT(EF_MIPS_ABI_EABI64, "eabi64"),
+    ENUM_ENT(EF_MIPS_FP64, "fp64"),
     ENUM_ENT(EF_MIPS_MACH_3900, "3900"),
     ENUM_ENT(EF_MIPS_MACH_4010, "4010"),
     ENUM_ENT(EF_MIPS_MACH_4100, "4100"),
+    ENUM_ENT(EF_MIPS_MACH_ALLEGREX, "allegrex"),
     ENUM_ENT(EF_MIPS_MACH_4650, "4650"),
     ENUM_ENT(EF_MIPS_MACH_4120, "4120"),
     ENUM_ENT(EF_MIPS_MACH_4111, "4111"),
@@ -1491,14 +1490,21 @@ constexpr EnumStringDef<unsigned, 2> ElfHeaderMipsFlagsDefs[] = {
     ENUM_ENT(EF_MIPS_MACH_OCTEON3, "octeon3"),
     ENUM_ENT(EF_MIPS_MACH_5400, "5400"),
     ENUM_ENT(EF_MIPS_MACH_5900, "5900"),
+    ENUM_ENT(EF_MIPS_MACH_IAMR2, "interaptiv-mr2"),
     ENUM_ENT(EF_MIPS_MACH_5500, "5500"),
     ENUM_ENT(EF_MIPS_MACH_9000, "9000"),
     ENUM_ENT(EF_MIPS_MACH_LS2E, "loongson-2e"),
     ENUM_ENT(EF_MIPS_MACH_LS2F, "loongson-2f"),
-    ENUM_ENT(EF_MIPS_MACH_LS3A, "loongson-3a"),
-    ENUM_ENT(EF_MIPS_MICROMIPS, "micromips"),
-    ENUM_ENT(EF_MIPS_ARCH_ASE_M16, "mips16"),
+    ENUM_ENT(EF_MIPS_MACH_LS3A, "gs464"),
+    ENUM_ENT(EF_MIPS_MACH_GS464E, "gs464e"),
+    ENUM_ENT(EF_MIPS_MACH_GS264E, "gs264e"),
+    ENUM_ENT(EF_MIPS_ABI_O32, "o32"),
+    ENUM_ENT(EF_MIPS_ABI_O64, "o64"),
+    ENUM_ENT(EF_MIPS_ABI_EABI32, "eabi32"),
+    ENUM_ENT(EF_MIPS_ABI_EABI64, "eabi64"),
     ENUM_ENT(EF_MIPS_ARCH_ASE_MDMX, "mdmx"),
+    ENUM_ENT(EF_MIPS_ARCH_ASE_M16, "mips16"),
+    ENUM_ENT(EF_MIPS_MICROMIPS, "micromips"),
     ENUM_ENT(EF_MIPS_ARCH_1, "mips1"),
     ENUM_ENT(EF_MIPS_ARCH_2, "mips2"),
     ENUM_ENT(EF_MIPS_ARCH_3, "mips3"),
@@ -1512,6 +1518,54 @@ constexpr EnumStringDef<unsigned, 2> ElfHeaderMipsFlagsDefs[] = {
     ENUM_ENT(EF_MIPS_ARCH_64R6, "mips64r6"),
 };
 constexpr auto ElfHeaderMipsFlags = BUILD_ENUM_STRINGS(ElfHeaderMipsFlagsDefs);
+
+// Return the GNU name of the MIPS e_flags value Value, which only uses the
+// bits in Mask, or an empty string if there is none.
+static StringRef getMipsElfFlagName(unsigned Value, unsigned Mask) {
+  for (const auto &Flag : EnumStrings(ElfHeaderMipsFlags))
+    if ((Flag.value() & ~Mask) == 0 && Flag.value() == Value)
+      return Flag.name(1);
+  return "";
+}
+
+// Print the MIPS e_flags the way GNU readelf does: in its order, with mips1
+// for an ISA field of 0 and with the unknown CPU, ABI and ISA values.
+static std::string getMipsElfFlags(unsigned Flags) {
+  if (Flags == 0)
+    return "";
+
+  std::string Str;
+  auto Append = [&](StringRef Name) {
+    if (!Str.empty())
+      Str += ", ";
+    Str += Name;
+  };
+
+  for (unsigned Bit : {EF_MIPS_NOREORDER, EF_MIPS_PIC, EF_MIPS_CPIC,
+                       EF_MIPS_UCODE, EF_MIPS_ABI2, EF_MIPS_OPTIONS_FIRST,
+                       EF_MIPS_32BITMODE, EF_MIPS_NAN2008, EF_MIPS_FP64})
+    if (Flags & Bit)
+      Append(getMipsElfFlagName(Bit, Bit));
+
+  // A CPU or ABI field of 0 is not printed.
+  if (unsigned Mach = Flags & EF_MIPS_MACH) {
+    StringRef Name = getMipsElfFlagName(Mach, EF_MIPS_MACH);
+    Append(Name.empty() ? "unknown CPU" : Name);
+  }
+  if (unsigned ABI = Flags & EF_MIPS_ABI) {
+    StringRef Name = getMipsElfFlagName(ABI, EF_MIPS_ABI);
+    Append(Name.empty() ? "unknown ABI" : Name);
+  }
+
+  for (unsigned Bit :
+       {EF_MIPS_ARCH_ASE_MDMX, EF_MIPS_ARCH_ASE_M16, EF_MIPS_MICROMIPS})
+    if (Flags & Bit)
+      Append(getMipsElfFlagName(Bit, Bit));
+
+  StringRef Arch = getMipsElfFlagName(Flags & EF_MIPS_ARCH, EF_MIPS_ARCH);
+  Append(Arch.empty() ? "unknown ISA" : Arch);
+  return Str;
+}
 
 constexpr EnumStringDef<unsigned, 2> ElfHeaderNanoMipsFlagsDefs[] = {
     ENUM_ENT(EF_NANOMIPS_LINKRELAX, "relaxable"),
@@ -3643,9 +3697,7 @@ template <class ELFT> void GNUELFDumper<ELFT>::printFileHeaders() {
   printFields(OS, "Start of section headers:", Str);
   std::string ElfFlags;
   if (e.e_machine == EM_MIPS)
-    ElfFlags = printFlags(
-        e.e_flags, EnumStrings(ElfHeaderMipsFlags), unsigned(ELF::EF_MIPS_ARCH),
-        unsigned(ELF::EF_MIPS_ABI), unsigned(ELF::EF_MIPS_MACH));
+    ElfFlags = getMipsElfFlags(e.e_flags);
   else if (e.e_machine == EM_RISCV)
     ElfFlags = printFlags(e.e_flags, EnumStrings(ElfHeaderRISCVFlags),
                           unsigned(ELF::EF_RISCV_FLOAT_ABI));

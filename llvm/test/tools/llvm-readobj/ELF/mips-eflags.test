@@ -1,0 +1,87 @@
+## Check how the MIPS e_flags are printed. llvm-readelf prints them like
+## GNU readelf: in the same order, with "mips1" for an ISA field of 0 and
+## with the unknown CPU, ABI and ISA values.
+
+## An e_flags of 0 is printed as just a number.
+# RUN: yaml2obj %s -o %t-none -DFLAGS="[]"
+# RUN: llvm-readelf -h %t-none | FileCheck %s --check-prefix=GNU-NONE --match-full-lines
+
+# GNU-NONE: Flags: 0x0
+
+## An ISA field of 0 is printed as mips1 when other bits are set.
+# RUN: yaml2obj %s -o %t-mips1 -DFLAGS="[ EF_MIPS_NOREORDER ]"
+# RUN: llvm-readelf -h %t-mips1 | FileCheck %s --check-prefix=GNU-MIPS1 --match-full-lines
+
+# GNU-MIPS1: Flags: 0x1, noreorder, mips1
+
+## Check the order of the names.
+# RUN: yaml2obj %s -o %t-all -DFLAGS="[ EF_MIPS_NOREORDER, EF_MIPS_PIC, \
+# RUN:   EF_MIPS_CPIC, EF_MIPS_UCODE, EF_MIPS_ABI2, EF_MIPS_OPTIONS_FIRST, \
+# RUN:   EF_MIPS_32BITMODE, EF_MIPS_NAN2008, EF_MIPS_FP64, EF_MIPS_MACH_OCTEON, \
+# RUN:   EF_MIPS_ABI_O32, EF_MIPS_ARCH_ASE_MDMX, EF_MIPS_ARCH_ASE_M16, \
+# RUN:   EF_MIPS_MICROMIPS, EF_MIPS_ARCH_64R2 ]"
+# RUN: llvm-readobj -h %t-all | FileCheck %s --check-prefix=LLVM-ALL
+# RUN: llvm-readelf -h %t-all | FileCheck %s --check-prefix=GNU-ALL --match-full-lines
+
+# LLVM-ALL:      Flags [ (0x8E8B17B7)
+# LLVM-ALL-NEXT:   EF_MIPS_32BITMODE (0x100)
+# LLVM-ALL-NEXT:   EF_MIPS_ABI2 (0x20)
+# LLVM-ALL-NEXT:   EF_MIPS_ABI_O32 (0x1000)
+# LLVM-ALL-NEXT:   EF_MIPS_ARCH_64R2 (0x80000000)
+# LLVM-ALL-NEXT:   EF_MIPS_ARCH_ASE_M16 (0x4000000)
+# LLVM-ALL-NEXT:   EF_MIPS_ARCH_ASE_MDMX (0x8000000)
+# LLVM-ALL-NEXT:   EF_MIPS_CPIC (0x4)
+# LLVM-ALL-NEXT:   EF_MIPS_FP64 (0x200)
+# LLVM-ALL-NEXT:   EF_MIPS_MACH_OCTEON (0x8B0000)
+# LLVM-ALL-NEXT:   EF_MIPS_MICROMIPS (0x2000000)
+# LLVM-ALL-NEXT:   EF_MIPS_NAN2008 (0x400)
+# LLVM-ALL-NEXT:   EF_MIPS_NOREORDER (0x1)
+# LLVM-ALL-NEXT:   EF_MIPS_OPTIONS_FIRST (0x80)
+# LLVM-ALL-NEXT:   EF_MIPS_PIC (0x2)
+# LLVM-ALL-NEXT:   EF_MIPS_UCODE (0x10)
+# LLVM-ALL-NEXT: ]
+
+# GNU-ALL: Flags: 0x8e8b17b7, noreorder, pic, cpic, ugen_reserved, abi2, odk first, 32bitmode, nan2008, fp64, octeon, o32, mdmx, mips16, micromips, mips64r2
+
+## Check the CPU names that were added.
+# RUN: yaml2obj %s -o %t-allegrex -DFLAGS="[ EF_MIPS_MACH_ALLEGREX, EF_MIPS_ARCH_2 ]"
+# RUN: llvm-readobj -h %t-allegrex | FileCheck %s --check-prefix=LLVM-MACH -DVALUE=0x10840000 -DMACH=ALLEGREX -DMACHVAL=0x840000 -DARCH=2
+# RUN: llvm-readelf -h %t-allegrex | FileCheck %s --check-prefix=GNU-MACH -DVALUE=0x10840000 -DMACH=allegrex -DARCH=2
+
+# RUN: yaml2obj %s -o %t-iamr2 -DFLAGS="[ EF_MIPS_MACH_IAMR2, EF_MIPS_ARCH_2 ]"
+# RUN: llvm-readobj -h %t-iamr2 | FileCheck %s --check-prefix=LLVM-MACH -DVALUE=0x10930000 -DMACH=IAMR2 -DMACHVAL=0x930000 -DARCH=2
+# RUN: llvm-readelf -h %t-iamr2 | FileCheck %s --check-prefix=GNU-MACH -DVALUE=0x10930000 -DMACH=interaptiv-mr2 -DARCH=2
+
+# RUN: yaml2obj %s -o %t-gs464 -DFLAGS="[ EF_MIPS_MACH_LS3A, EF_MIPS_ARCH_3 ]"
+# RUN: llvm-readelf -h %t-gs464 | FileCheck %s --check-prefix=GNU-MACH -DVALUE=0x20a20000 -DMACH=gs464 -DARCH=3
+
+# RUN: yaml2obj %s -o %t-gs464e -DFLAGS="[ EF_MIPS_MACH_GS464E, EF_MIPS_ARCH_3 ]"
+# RUN: llvm-readobj -h %t-gs464e | FileCheck %s --check-prefix=LLVM-MACH -DVALUE=0x20A30000 -DMACH=GS464E -DMACHVAL=0xA30000 -DARCH=3
+# RUN: llvm-readelf -h %t-gs464e | FileCheck %s --check-prefix=GNU-MACH -DVALUE=0x20a30000 -DMACH=gs464e -DARCH=3
+
+# RUN: yaml2obj %s -o %t-gs264e -DFLAGS="[ EF_MIPS_MACH_GS264E, EF_MIPS_ARCH_3 ]"
+# RUN: llvm-readobj -h %t-gs264e | FileCheck %s --check-prefix=LLVM-MACH -DVALUE=0x20A40000 -DMACH=GS264E -DMACHVAL=0xA40000 -DARCH=3
+# RUN: llvm-readelf -h %t-gs264e | FileCheck %s --check-prefix=GNU-MACH -DVALUE=0x20a40000 -DMACH=gs264e -DARCH=3
+
+# LLVM-MACH:      Flags [ ([[VALUE]])
+# LLVM-MACH-NEXT:   EF_MIPS_ARCH_[[ARCH]] (
+# LLVM-MACH-NEXT:   EF_MIPS_MACH_[[MACH]] ([[MACHVAL]])
+# LLVM-MACH-NEXT: ]
+
+# GNU-MACH: Flags: [[VALUE]], [[MACH]], mips[[ARCH]]
+
+## Check the unknown CPU, ABI and ISA values. yaml2obj takes only the
+## names, so these are made by setting two values of the same field.
+# RUN: yaml2obj %s -o %t-unknown -DFLAGS="[ EF_MIPS_MACH_SB1, EF_MIPS_MACH_4650, \
+# RUN:   EF_MIPS_ABI_O32, EF_MIPS_ABI_EABI64, EF_MIPS_ARCH_32R6, EF_MIPS_ARCH_3 ]"
+# RUN: llvm-readelf -h %t-unknown | FileCheck %s --check-prefix=GNU-UNKNOWN --match-full-lines
+
+# GNU-UNKNOWN: Flags: 0xb08f5000, unknown CPU, unknown ABI, unknown ISA
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_MIPS
+  Flags:   [[FLAGS]]
