@@ -427,6 +427,50 @@ enum {
   ODK_PAGESIZE = 11   // Page size information
 };
 
+// Masks for the info field of an ODK_EXCEPTIONS descriptor.
+enum {
+  OEX_FPU_MIN = 0x0000001f, // FPEs which must be enabled
+  OEX_FPU_MAX = 0x00001f00, // FPEs which may be enabled
+  OEX_PAGE0 = 0x00010000,   // Page zero must be mapped
+  OEX_SMM = 0x00020000,     // Force sequential memory mode
+  OEX_FPDBUG = 0x00040000,  // Force floating-point debug mode
+  OEX_DISMISS = 0x00080000, // Dismiss invalid address faults
+
+  // The FPEs in OEX_FPU_MIN and OEX_FPU_MAX
+  OEX_FPU_INEX = 0x01,  // Inexact
+  OEX_FPU_UFLO = 0x02,  // Underflow
+  OEX_FPU_OFLO = 0x04,  // Overflow
+  OEX_FPU_DIV0 = 0x08,  // Divide by zero
+  OEX_FPU_INVAL = 0x10, // Invalid operation
+};
+
+// Masks for the info field of an ODK_PAD descriptor.
+enum {
+  OPAD_PREFIX = 0x1,
+  OPAD_POSTFIX = 0x2,
+  OPAD_SYMBOL = 0x4,
+};
+
+// Masks for the info field of an ODK_HWPATCH descriptor.
+enum {
+  OHW_R4KEOP = 0x1,    // R4000 end-of-page patch
+  OHW_R8KPFETCH = 0x2, // R8000 prefetch may be needed
+  OHW_R5KEOP = 0x4,    // R5000 end-of-page patch
+  OHW_R5KCVTL = 0x8,   // R5000 cvt.[ds].l bug: clean=1
+};
+
+// Masks for the info field of an ODK_HWAND and ODK_HWOR descriptor.
+enum {
+  OHWA0_R4KEOP_CHECKED = 0x1,
+  OHWA0_R4KEOP_CLEAN = 0x2,
+};
+
+// Masks for the info field of an ODK_GP_GROUP and ODK_IDENT descriptor.
+enum {
+  OGP_GROUP = 0x0000ffff, // GP group number
+  OGP_SELF = 0x00010000,  // Self-contained GP groups
+};
+
 // Hexagon-specific e_flags
 enum {
   // Hexagon ISA version, bits[11:0]

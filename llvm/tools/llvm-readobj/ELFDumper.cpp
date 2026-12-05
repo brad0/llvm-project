@@ -397,8 +397,8 @@ protected:
 
   void printAttributes(unsigned, std::unique_ptr<ELFAttributeParser>,
                        llvm::endianness);
-  void printMipsReginfo();
-  void printMipsOptions();
+  virtual void printMipsReginfo();
+  virtual void printMipsOptions();
 
   std::pair<const Elf_Phdr *, const Elf_Shdr *> findDynamic();
   void loadDynamicTable();
@@ -762,6 +762,9 @@ private:
   void printMipsGOT(const MipsGOTParser<ELFT> &Parser) override;
   void printMipsPLT(const MipsGOTParser<ELFT> &Parser) override;
   void printMipsABIFlags() override;
+  void printMipsOptions() override;
+  // GNU readelf does not print the .reginfo section.
+  void printMipsReginfo() override {}
 };
 
 template <typename ELFT> class LLVMELFDumper : public ELFDumper<ELFT> {
@@ -3329,6 +3332,11 @@ readMipsOptions(const uint8_t *SecBegin, ArrayRef<uint8_t> &SecData,
   const Elf_Mips_Options<ELFT> *O =
       reinterpret_cast<const Elf_Mips_Options<ELFT> *>(SecData.data());
   const uint8_t Size = O->size;
+  if (Size < sizeof(Elf_Mips_Options<ELFT>))
+    return createError("a descriptor of size 0x" + Twine::utohexstr(Size) +
+                       " at offset 0x" +
+                       Twine::utohexstr(SecData.data() - SecBegin) +
+                       " is smaller than the descriptor header");
   if (Size > SecData.size()) {
     const uint64_t Offset = SecData.data() - SecBegin;
     const uint64_t SecSize = Offset + SecData.size();
@@ -7338,36 +7346,47 @@ void GNUELFDumper<ELFT>::printMipsGOT(const MipsGOTParser<ELFT> &Parser) {
     OS << format_decimal(Parser.getGotOffset(E), 6) << "(gp)";
     OS.PadToColumn(22 + Bias);
     OS << format_hex_no_prefix(*E, 8 + Bias);
-    OS.PadToColumn(31 + 2 * Bias);
-    OS << Purpose << "\n";
+    if (!Purpose.empty()) {
+      OS.PadToColumn(31 + 2 * Bias);
+      OS << Purpose;
+    }
+    OS << "\n";
   };
 
-  OS << (Parser.IsStatic ? "Static GOT:\n" : "Primary GOT:\n");
+  // Like GNU readelf, print the static GOT entries with a Value column and
+  // without their purpose.
+  StringRef Header;
+  if (Parser.IsStatic)
+    Header = ELFT::Is64Bits ? "           Address     Access            Value"
+                            : "   Address     Access    Value";
+  else
+    Header = ELFT::Is64Bits ? "           Address     Access          Initial"
+                            : "   Address     Access  Initial";
+
+  OS << (Parser.IsStatic ? "\nStatic GOT:\n" : "\nPrimary GOT:\n");
   OS << " Canonical gp value: "
      << format_hex_no_prefix(Parser.getGp(), 8 + Bias) << "\n\n";
 
   OS << " Reserved entries:\n";
-  if (ELFT::Is64Bits)
-    OS << "           Address     Access          Initial Purpose\n";
-  else
-    OS << "   Address     Access  Initial Purpose\n";
-  PrintEntry(Parser.getGotLazyResolver(), "Lazy resolver");
+  OS << Header << (Parser.IsStatic ? "\n" : " Purpose\n");
+  PrintEntry(Parser.getGotLazyResolver(),
+             Parser.IsStatic ? "" : "Lazy resolver");
   if (Parser.getGotModulePointer())
-    PrintEntry(Parser.getGotModulePointer(), "Module pointer (GNU extension)");
+    PrintEntry(Parser.getGotModulePointer(),
+               Parser.IsStatic ? "" : "Module pointer (GNU extension)");
 
   if (!Parser.getLocalEntries().empty()) {
     OS << "\n";
     OS << " Local entries:\n";
-    if (ELFT::Is64Bits)
-      OS << "           Address     Access          Initial\n";
-    else
-      OS << "   Address     Access  Initial\n";
+    OS << Header << "\n";
     for (auto &E : Parser.getLocalEntries())
       PrintEntry(&E, "");
   }
 
-  if (Parser.IsStatic)
+  if (Parser.IsStatic) {
+    OS << "\n";
     return;
+  }
 
   if (!Parser.getGlobalEntries().empty()) {
     OS << "\n";
@@ -7407,6 +7426,7 @@ void GNUELFDumper<ELFT>::printMipsGOT(const MipsGOTParser<ELFT> &Parser) {
   if (!Parser.getOtherEntries().empty())
     OS << "\n Number of TLS and multi-GOT entries "
        << Parser.getOtherEntries().size() << "\n";
+  OS << "\n";
 }
 
 template <class ELFT>
@@ -7421,7 +7441,7 @@ void GNUELFDumper<ELFT>::printMipsPLT(const MipsGOTParser<ELFT> &Parser) {
     OS << Purpose << "\n";
   };
 
-  OS << "PLT GOT:\n\n";
+  OS << "\nPLT GOT:\n\n";
 
   OS << " Reserved entries:\n";
   OS << "   Address  Initial Purpose\n";
@@ -7457,6 +7477,7 @@ void GNUELFDumper<ELFT>::printMipsPLT(const MipsGOTParser<ELFT> &Parser) {
       OS << SymName << "\n";
     }
   }
+  OS << "\n";
 }
 
 template <class ELFT>
@@ -7488,7 +7509,7 @@ template <class ELFT> void GNUELFDumper<ELFT>::printMipsABIFlags() {
   if (!Flags)
     return;
 
-  OS << "MIPS ABI Flags Version: " << Flags->version << "\n\n";
+  OS << "\nMIPS ABI Flags Version: " << Flags->version << "\n\n";
   OS << "ISA: MIPS" << int(Flags->isa_level);
   if (Flags->isa_rev > 1)
     OS << "r" << int(Flags->isa_rev);
@@ -7508,7 +7529,152 @@ template <class ELFT> void GNUELFDumper<ELFT>::printMipsABIFlags() {
        << "\n";
   OS << "FLAGS 1: " << format_hex_no_prefix(Flags->flags1, 8, false) << "\n";
   OS << "FLAGS 2: " << format_hex_no_prefix(Flags->flags2, 8, false) << "\n";
-  OS << "\n";
+}
+
+// Print the floating-point exceptions of an ODK_EXCEPTIONS descriptor like
+// GNU readelf.
+static void printMipsFpeExceptions(raw_ostream &OS, unsigned Mask) {
+  if (Mask == 0) {
+    OS << "0";
+    return;
+  }
+  ListSeparator LS("|");
+  for (auto [Bit, Name] : {std::pair<unsigned, StringRef>{OEX_FPU_INEX, "INEX"},
+                           {OEX_FPU_UFLO, "UFLO"},
+                           {OEX_FPU_OFLO, "OFLO"},
+                           {OEX_FPU_DIV0, "DIV0"},
+                           {OEX_FPU_INVAL, "INVAL"}})
+    if (Mask & Bit)
+      OS << LS << Name;
+}
+
+// Print the names of the bits of Mask that are set.
+static void printMipsOptionBits(
+    raw_ostream &OS, unsigned Mask,
+    std::initializer_list<std::pair<unsigned, StringRef>> Bits) {
+  for (auto [Bit, Name] : Bits)
+    if (Mask & Bit)
+      OS << " " << Name;
+}
+
+template <class ELFT> void GNUELFDumper<ELFT>::printMipsOptions() {
+  // Like GNU readelf, only print the .MIPS.options section of a file with a
+  // DT_MIPS_OPTIONS dynamic tag.
+  if (llvm::none_of(this->dynamic_table(), [](const Elf_Dyn &Dyn) {
+        return Dyn.d_tag == DT_MIPS_OPTIONS;
+      }))
+    return;
+
+  const Elf_Shdr *Sec = nullptr;
+  for (const Elf_Shdr &S : cantFail(this->Obj.sections()))
+    if (S.sh_type == ELF::SHT_MIPS_OPTIONS) {
+      Sec = &S;
+      break;
+    }
+  if (!Sec) {
+    this->reportUniqueWarning("there is a DT_MIPS_OPTIONS dynamic tag, but no "
+                              "SHT_MIPS_OPTIONS section");
+    return;
+  }
+
+  Expected<ArrayRef<uint8_t>> ContentsOrErr =
+      this->Obj.getSectionContents(*Sec);
+  if (!ContentsOrErr) {
+    this->reportUniqueWarning("unable to read the content of the " +
+                              this->describe(*Sec) + ": " +
+                              toString(ContentsOrErr.takeError()));
+    return;
+  }
+
+  // Read the descriptors first: the header line shows how many there are.
+  // Like GNU readelf, print none of them if one is invalid.
+  const uint8_t *const SecBegin = ContentsOrErr->begin();
+  ArrayRef<uint8_t> Data = *ContentsOrErr;
+  SmallVector<const Elf_Mips_Options<ELFT> *> Options;
+  while (!Data.empty()) {
+    bool IsSupported;
+    Expected<const Elf_Mips_Options<ELFT> *> OptOrErr =
+        readMipsOptions<ELFT>(SecBegin, Data, IsSupported);
+    if (!OptOrErr) {
+      this->reportUniqueWarning(OptOrErr.takeError());
+      return;
+    }
+    Options.push_back(*OptOrErr);
+  }
+
+  OS << "\nSection '" << this->getPrintableSectionName(*Sec) << "' contains "
+     << Options.size() << (Options.size() == 1 ? " entry:\n" : " entries:\n");
+  for (const Elf_Mips_Options<ELFT> *O : Options) {
+    const unsigned Info = O->info;
+    switch (O->kind) {
+    case ODK_NULL:
+      OS << " NULL       " << O->section << " " << utohexstr(Info, true);
+      break;
+    case ODK_REGINFO: {
+      const Elf_Mips_RegInfo<ELFT> &Reg = O->getRegInfo();
+      OS << " REGINFO    GPR " << format_hex_no_prefix(Reg.ri_gprmask, 8)
+         << "  GP 0x" << utohexstr(Reg.ri_gp_value, true) << "\n";
+      OS << "           ";
+      for (unsigned I = 0; I < 4; ++I)
+        OS << " CPR" << I << " " << format_hex_no_prefix(Reg.ri_cprmask[I], 8)
+           << (I < 3 ? " " : "");
+      break;
+    }
+    case ODK_EXCEPTIONS:
+      OS << " EXCEPTIONS fpe_min(";
+      printMipsFpeExceptions(OS, Info & OEX_FPU_MIN);
+      OS << ") fpe_max(";
+      printMipsFpeExceptions(OS, (Info & OEX_FPU_MAX) >> 8);
+      OS << ")";
+      printMipsOptionBits(OS, Info,
+                          {{OEX_PAGE0, "PAGE0"},
+                           {OEX_SMM, "SMM"},
+                           {OEX_FPDBUG, "FPDBUG"},
+                           {OEX_DISMISS, "DISMISS"}});
+      break;
+    case ODK_PAD:
+      OS << " PAD       ";
+      printMipsOptionBits(OS, Info,
+                          {{OPAD_PREFIX, "PREFIX"},
+                           {OPAD_POSTFIX, "POSTFIX"},
+                           {OPAD_SYMBOL, "SYMBOL"}});
+      break;
+    case ODK_HWPATCH:
+      OS << " HWPATCH   ";
+      printMipsOptionBits(OS, Info,
+                          {{OHW_R4KEOP, "R4KEOP"},
+                           {OHW_R8KPFETCH, "R8KPFETCH"},
+                           {OHW_R5KEOP, "R5KEOP"},
+                           {OHW_R5KCVTL, "R5KCVTL"}});
+      break;
+    case ODK_FILL:
+      OS << " FILL       ";
+      break;
+    case ODK_TAGS:
+      OS << " TAGS       ";
+      break;
+    case ODK_HWAND:
+    case ODK_HWOR:
+      OS << (O->kind == ODK_HWAND ? " HWAND     " : " HWOR      ");
+      printMipsOptionBits(OS, Info,
+                          {{OHWA0_R4KEOP_CHECKED, "R4KEOP_CHECKED"},
+                           {OHWA0_R4KEOP_CLEAN, "R4KEOP_CLEAN"}});
+      break;
+    case ODK_GP_GROUP:
+    case ODK_IDENT:
+      OS << (O->kind == ODK_GP_GROUP ? " GP_GROUP  " : " IDENT     ")
+         << format("%#06x", Info & OGP_GROUP) << "  self-contained "
+         << format("%#06x", (Info & OGP_SELF) >> 16);
+      break;
+    default:
+      // GNU readelf prints the kinds it does not know, ODK_PAGESIZE included,
+      // like this.
+      OS << format(" %3d ???     ", O->kind) << O->section << " "
+         << utohexstr(Info, true);
+      break;
+    }
+    OS << "\n";
+  }
 }
 
 template <class ELFT> void LLVMELFDumper<ELFT>::printFileHeaders() {

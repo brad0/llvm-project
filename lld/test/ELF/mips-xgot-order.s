@@ -28,7 +28,7 @@
 
 # GOT:      Static GOT:
 # GOT:       Local entries:
-# GOT:         Address     Access  Initial
+# GOT:         Address     Access    Value
 # GOT-NEXT:            -32744(gp) 00030000
 # GOT-NEXT:            -32740(gp) 00040000
 # GOT-NEXT:            -32736(gp) [[BAR]]

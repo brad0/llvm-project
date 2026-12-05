@@ -1,0 +1,157 @@
+## Check how llvm-readelf -A prints the .MIPS.options section. Like GNU
+## readelf, it is only printed for a file with a DT_MIPS_OPTIONS dynamic tag.
+
+## Check all the descriptor kinds.
+# RUN: yaml2obj --docnum=1 %s -o %t32
+# RUN: llvm-readelf -A %t32 | FileCheck %s --check-prefix=KINDS --strict-whitespace --match-full-lines
+
+#       KINDS:Section '.MIPS.options' contains 14 entries:
+#  KINDS-NEXT: REGINFO    GPR 80000001  GP 0x7ff0
+#  KINDS-NEXT:            CPR0 00000001  CPR1 00000002  CPR2 00000003  CPR3 00000004
+#  KINDS-NEXT: EXCEPTIONS fpe_min(INEX|OFLO) fpe_max(UFLO|DIV0) PAGE0 SMM FPDBUG DISMISS
+#  KINDS-NEXT: EXCEPTIONS fpe_min(0) fpe_max(0)
+#  KINDS-NEXT: PAD        PREFIX POSTFIX SYMBOL
+#  KINDS-NEXT: HWPATCH    R4KEOP R8KPFETCH R5KEOP R5KCVTL
+#  KINDS-NEXT: FILL       {{$}}
+#  KINDS-NEXT: TAGS       {{$}}
+#  KINDS-NEXT: HWAND      R4KEOP_CHECKED R4KEOP_CLEAN
+#  KINDS-NEXT: HWOR       R4KEOP_CHECKED
+#  KINDS-NEXT: GP_GROUP  0x0012  self-contained 0x0001
+#  KINDS-NEXT: IDENT     0x0034  self-contained 000000
+#  KINDS-NEXT:  11 ???     0 1000
+#  KINDS-NEXT:  51 ???     0 55
+#  KINDS-NEXT: NULL       0 66
+# KINDS-EMPTY:
+#   KINDS-NOT:{{.}}
+
+## llvm-readobj does not need a DT_MIPS_OPTIONS dynamic tag.
+# RUN: llvm-readobj -A %t32 | FileCheck %s --check-prefix=LLVM
+
+# LLVM:      MIPS Options {
+# LLVM-NEXT:   ODK_REGINFO {
+# LLVM-NEXT:     GP: 0x7FF0
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_DYN
+  Machine: EM_MIPS
+Sections:
+  - Name:         .MIPS.options
+    Type:         SHT_MIPS_OPTIONS
+    Flags:        [ SHF_ALLOC ]
+    Address:      0x1000
+    AddressAlign: 4
+## ODK_REGINFO, ODK_EXCEPTIONS (twice), ODK_PAD, ODK_HWPATCH, ODK_FILL,
+## ODK_TAGS, ODK_HWAND, ODK_HWOR, ODK_GP_GROUP, ODK_IDENT, ODK_PAGESIZE,
+## an unknown kind (0x33) and ODK_NULL.
+    Content:      "01200000000000000100008001000000020000000300000004000000f07f000002080000050a0f0002080000000000000308000007000000040800000f000000050800000000000006080000000000000708000003000000080800000100000009080000120001000a080000340000000b0800000010000033080000550000000008000066000000"
+  - Name:    .dynamic
+    Type:    SHT_DYNAMIC
+    Flags:   [ SHF_ALLOC ]
+    Address: 0x1100
+    Entries:
+      - Tag:   [[TAG=DT_MIPS_OPTIONS]]
+        Value: 0x1000
+      - Tag:   DT_NULL
+        Value: 0
+ProgramHeaders:
+  - Type:     PT_LOAD
+    VAddr:    0x1000
+    FirstSec: .MIPS.options
+    LastSec:  .dynamic
+  - Type:     PT_DYNAMIC
+    VAddr:    0x1100
+    FirstSec: .dynamic
+    LastSec:  .dynamic
+
+## Without a DT_MIPS_OPTIONS dynamic tag the section is not printed.
+# RUN: yaml2obj --docnum=1 -DTAG=DT_MIPS_FLAGS %s -o %t.notag
+# RUN: llvm-readelf -A %t.notag | count 0
+
+## Check the 64-bit ODK_REGINFO layout and a section with one descriptor.
+# RUN: yaml2obj --docnum=2 %s -o %t64
+# RUN: llvm-readelf -A %t64 | FileCheck %s --check-prefix=REGINFO64 --strict-whitespace --match-full-lines
+
+#      REGINFO64:Section '.MIPS.options' contains 1 entry:
+# REGINFO64-NEXT: REGINFO    GPR 80000001  GP 0x12347ff0
+# REGINFO64-NEXT:            CPR0 00000001  CPR1 00000002  CPR2 00000003  CPR3 00000004
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2MSB
+  Type:    ET_DYN
+  Machine: EM_MIPS
+Sections:
+  - Name:         .MIPS.options
+    Type:         SHT_MIPS_OPTIONS
+    Flags:        [ SHF_ALLOC ]
+    Address:      0x1000
+    AddressAlign: 8
+    Content:      [[CONTENT='01280000000000008000000100000000000000010000000200000003000000040000000012347ff0']]
+  - Name:    .dynamic
+    Type:    SHT_DYNAMIC
+    Flags:   [ SHF_ALLOC ]
+    Address: 0x1100
+    Entries:
+      - Tag:   DT_MIPS_OPTIONS
+        Value: 0x1000
+      - Tag:   DT_NULL
+        Value: 0
+ProgramHeaders:
+  - Type:     PT_LOAD
+    VAddr:    0x1000
+    FirstSec: .MIPS.options
+    LastSec:  .dynamic
+  - Type:     PT_DYNAMIC
+    VAddr:    0x1100
+    FirstSec: .dynamic
+    LastSec:  .dynamic
+
+## Check we report a warning for a descriptor that is smaller than its header.
+## Like GNU readelf, no descriptor is printed then.
+# RUN: yaml2obj --docnum=2 -DCONTENT="02080000000000000200000000000000" %s -o %t.size0
+# RUN: llvm-readelf -A %t.size0 2>&1 | FileCheck %s -DFILE=%t.size0 --check-prefix=SIZE0 --implicit-check-not=EXCEPTIONS
+
+# SIZE0: warning: '[[FILE]]': a descriptor of size 0x0 at offset 0x8 is smaller than the descriptor header
+
+## Check we report a warning for an ODK_REGINFO descriptor that is too small.
+# RUN: yaml2obj --docnum=2 -DCONTENT="0108000000000000" %s -o %t.reginfo
+# RUN: llvm-readelf -A %t.reginfo 2>&1 | FileCheck %s -DFILE=%t.reginfo --check-prefix=REGINFO-SIZE --implicit-check-not=GPR
+
+# REGINFO-SIZE: warning: '[[FILE]]': a .MIPS.options entry of kind ODK_REGINFO has an invalid size (0x8), the expected size is 0x28
+
+## Check we report a warning when there is a DT_MIPS_OPTIONS dynamic tag, but
+## no SHT_MIPS_OPTIONS section.
+# RUN: yaml2obj --docnum=3 %s -o %t.nosec
+# RUN: llvm-readelf -A %t.nosec 2>&1 | FileCheck %s -DFILE=%t.nosec --check-prefix=NOSEC --implicit-check-not=Section
+
+# NOSEC: warning: '[[FILE]]': there is a DT_MIPS_OPTIONS dynamic tag, but no SHT_MIPS_OPTIONS section
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_DYN
+  Machine: EM_MIPS
+Sections:
+  - Name:    .dynamic
+    Type:    SHT_DYNAMIC
+    Flags:   [ SHF_ALLOC ]
+    Address: 0x1100
+    Entries:
+      - Tag:   DT_MIPS_OPTIONS
+        Value: 0x1000
+      - Tag:   DT_NULL
+        Value: 0
+ProgramHeaders:
+  - Type:     PT_LOAD
+    VAddr:    0x1100
+    FirstSec: .dynamic
+    LastSec:  .dynamic
+  - Type:     PT_DYNAMIC
+    VAddr:    0x1100
+    FirstSec: .dynamic
+    LastSec:  .dynamic

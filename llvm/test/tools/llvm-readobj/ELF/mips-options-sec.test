@@ -3,7 +3,10 @@
 ## Check we are able to dump multiple MIPS options properly.
 # RUN: yaml2obj %s -o %t1
 # RUN: llvm-readobj -A %t1 | FileCheck %s
-# RUN: llvm-readelf -A %t1 | FileCheck %s
+
+## Like GNU readelf, llvm-readelf only prints the .MIPS.options section of a
+## file with a DT_MIPS_OPTIONS dynamic tag. See mips-options-gnu.test.
+# RUN: llvm-readelf -A %t1 | count 0
 
 # CHECK:      MIPS Options {
 # CHECK-NEXT:   ODK_REGINFO {
@@ -26,8 +29,6 @@
 
 ## Check that we try to dump the .MIPS.options section when we are able to locate it by name.
 # RUN: yaml2obj -DNAME=0xffff %s -o %t.err1
-# RUN: llvm-readelf -A %t.err1 2>&1 | \
-# RUN:   FileCheck %s -DFILE=%t.err1 --check-prefix=NAME-ERR-FOUND --implicit-check-not=warning:
 # RUN: llvm-readobj -A %t.err1 2>&1 | \
 # RUN:   FileCheck %s -DFILE=%t.err1 --check-prefix=NAME-ERR-FOUND --implicit-check-not=warning:
 
@@ -86,8 +87,6 @@ Sections:
 
 ## Check we report a warning when we are unable to find the .MIPS.options section due to an error.
 # RUN: yaml2obj -DOPTNAME=0xffff %s -o %t.err2
-# RUN: llvm-readelf -A %t.err2 2>&1 | \
-# RUN:   FileCheck %s -DFILE=%t.err2 --check-prefix=NAME-ERR-NOTFOUND --implicit-check-not=warning: --implicit-check-not="MIPS Options"
 # RUN: llvm-readobj -A %t.err2 2>&1 | \
 # RUN:   FileCheck %s -DFILE=%t.err2 --check-prefix=NAME-ERR-NOTFOUND --implicit-check-not=warning: --implicit-check-not="MIPS Options"
 
@@ -97,7 +96,6 @@ Sections:
 ## size of the .MIPS.options description header.
 
 # RUN: yaml2obj %s -DSECSIZE=0x1 -o %t2
-# RUN: llvm-readelf -A %t2 2>&1 | FileCheck %s -DFILE=%t2 --check-prefix=SEC-SIZE
 # RUN: llvm-readobj -A %t2 2>&1 | FileCheck %s -DFILE=%t2 --check-prefix=SEC-SIZE
 
 # SEC-SIZE:      MIPS Options {
@@ -108,21 +106,29 @@ Sections:
 ## that goes past the end of the section.
 
 # RUN: yaml2obj %s -DDESCSIZE=0x51 -o %t3
-# RUN: llvm-readelf -A %t3 2>&1 | FileCheck %s -DFILE=%t3 --check-prefix=DESC-SIZE
 # RUN: llvm-readobj -A %t3 2>&1 | FileCheck %s -DFILE=%t3 --check-prefix=DESC-SIZE
 
 # DESC-SIZE:      IPS Options {
 # DESC-SIZE-NEXT: warning: '[[FILE]]':  a descriptor of size 0x51 at offset 0x0 goes past the end of the .MIPS.options section of size 0x50
 # DESC-SIZE-NEXT: }
 
+## Check we report a warning when the .MIPS.options description header has a size
+## that is smaller than the header itself. A size of 0 used to make llvm-readobj
+## loop forever.
+
+# RUN: yaml2obj %s -DKIND=0x2 -DDESCSIZE=0x0 -o %t6
+# RUN: llvm-readobj -A %t6 2>&1 | FileCheck %s -DFILE=%t6 --check-prefix=DESC-SIZE0
+
+# DESC-SIZE0:      MIPS Options {
+# DESC-SIZE0-NEXT: warning: '[[FILE]]': a descriptor of size 0x0 at offset 0x0 is smaller than the descriptor header
+# DESC-SIZE0-NEXT: }
+
 ## Check we are able to skip unsupported options and continue dumping.
 
 # RUN: yaml2obj %s -DKIND=0x2 -o %t4
-# RUN: llvm-readelf -A %t4 2>&1 | FileCheck %s -DFILE=%t4 -DTAG="ODK_EXCEPTIONS (2)" --check-prefix=KIND
 # RUN: llvm-readobj -A %t4 2>&1 | FileCheck %s -DFILE=%t4 -DTAG="ODK_EXCEPTIONS (2)" --check-prefix=KIND
 
 # RUN: yaml2obj %s -DKIND=0xFF -o %t5
-# RUN: llvm-readelf -A %t5 2>&1 | FileCheck %s -DFILE=%t5 -DTAG="Unknown (255)" --check-prefix=KIND
 # RUN: llvm-readobj -A %t5 2>&1 | FileCheck %s -DFILE=%t5 -DTAG="Unknown (255)" --check-prefix=KIND
 
 # KIND:      MIPS Options {

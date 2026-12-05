@@ -315,14 +315,13 @@ Sections:
 
 ## Check what we print when there is no .MIPS.abiflags section in the file.
 # RUN: yaml2obj --docnum=2 %s -o %t.nosection
-## Note: GNU readelf 2.31.1 prints nothing.
-# RUN: llvm-readelf -A %t.nosection 2>&1 | \
-# RUN:   FileCheck %s --check-prefix=NOSEC --implicit-check-not={{.}}
+## Note: GNU readelf prints nothing.
+# RUN: llvm-readelf -A %t.nosection 2>&1 | count 0
 # RUN: llvm-readobj -A %t.nosection 2>&1 | \
-# RUN:   FileCheck %s --check-prefixes=NOSEC,NOSEC-LLVM --implicit-check-not=warning:
+# RUN:   FileCheck %s --check-prefix=NOSEC --implicit-check-not=warning:
 
-# NOSEC-LLVM: There is no .MIPS.abiflags section in the file.
-# NOSEC:      There is no .MIPS.options section in the file.
+# NOSEC:      There is no .MIPS.abiflags section in the file.
+# NOSEC-NEXT: There is no .MIPS.options section in the file.
 # NOSEC-NEXT: There is no .reginfo section in the file.
 
 --- !ELF
@@ -335,12 +334,13 @@ Sections: []
 
 ## Check we report a warning when we are unable to read the content of the .MIPS.abiflags section.
 # RUN: yaml2obj --docnum=3 -DSHOFFSET=0xffffffff %s -o %t.err1
-# RUN: llvm-readelf -A %t.err1 2>&1 | FileCheck %s -DFILE=%t.err1 --check-prefix=CONTENT-ERR
-# RUN: llvm-readobj -A %t.err1 2>&1 | FileCheck %s -DFILE=%t.err1 --check-prefix=CONTENT-ERR
+# RUN: llvm-readelf -A %t.err1 2>&1 | FileCheck %s -DFILE=%t.err1 --check-prefix=CONTENT-ERR \
+# RUN:   --implicit-check-not="There is no"
+# RUN: llvm-readobj -A %t.err1 2>&1 | FileCheck %s -DFILE=%t.err1 --check-prefixes=CONTENT-ERR,CONTENT-ERR-LLVM
 
-# CONTENT-ERR:      warning: '[[FILE]]': unable to read the .MIPS.abiflags section: section [index 2] has a sh_offset (0xffffffff) + sh_size (0x18) that is greater than the file size (0x2c0)
-# CONTENT-ERR-NEXT: There is no .MIPS.options section in the file.
-# CONTENT-ERR-NEXT: There is no .reginfo section in the file.
+# CONTENT-ERR:           warning: '[[FILE]]': unable to read the .MIPS.abiflags section: section [index 2] has a sh_offset (0xffffffff) + sh_size (0x18) that is greater than the file size (0x2c0)
+# CONTENT-ERR-LLVM-NEXT: There is no .MIPS.options section in the file.
+# CONTENT-ERR-LLVM-NEXT: There is no .reginfo section in the file.
 
 --- !ELF
 FileHeader:
@@ -363,12 +363,13 @@ Sections:
 
 ## Check we report a warning when the .MIPS.abiflags section has an unexpected size.
 # RUN: yaml2obj --docnum=3 -DSHSIZE=23 %s -o %t.err2
-# RUN: llvm-readelf -A %t.err2 2>&1 | FileCheck %s -DFILE=%t.err2 --check-prefix=SIZE-ERR
-# RUN: llvm-readobj -A %t.err2 2>&1 | FileCheck %s -DFILE=%t.err2 --check-prefix=SIZE-ERR
+# RUN: llvm-readelf -A %t.err2 2>&1 | FileCheck %s -DFILE=%t.err2 --check-prefix=SIZE-ERR \
+# RUN:   --implicit-check-not="There is no"
+# RUN: llvm-readobj -A %t.err2 2>&1 | FileCheck %s -DFILE=%t.err2 --check-prefixes=SIZE-ERR,SIZE-ERR-LLVM
 
-# SIZE-ERR:      warning: '[[FILE]]': unable to read the .MIPS.abiflags section: it has a wrong size (23)
-# SIZE-ERR-NEXT: There is no .MIPS.options section in the file.
-# SIZE-ERR-NEXT: There is no .reginfo section in the file.
+# SIZE-ERR:           warning: '[[FILE]]': unable to read the .MIPS.abiflags section: it has a wrong size (23)
+# SIZE-ERR-LLVM-NEXT: There is no .MIPS.options section in the file.
+# SIZE-ERR-LLVM-NEXT: There is no .reginfo section in the file.
 
 ## Check that we try to dump the .MIPS.abiflags section when we are able to locate it by name.
 # RUN: yaml2obj --docnum=3 -DNAME=0xffff %s -o %t.err3
@@ -378,6 +379,7 @@ Sections:
 # RUN:   FileCheck %s -DFILE=%t.err3 --check-prefixes=NAME-ERR-FOUND,NAME-ERR-FOUND-LLVM --implicit-check-not=warning:
 
 # NAME-ERR-FOUND:           warning: '[[FILE]]': unable to read the name of SHT_PROGBITS section with index 1: a section [index 1] has an invalid sh_name (0xffff) offset which goes past the end of the section name string table
+# NAME-ERR-FOUND-GNU-EMPTY:
 # NAME-ERR-FOUND-GNU-NEXT:  MIPS ABI Flags Version: 0
 # NAME-ERR-FOUND-LLVM-NEXT: MIPS ABI Flags {
 # NAME-ERR-FOUND:           warning: '[[FILE]]': unable to read the name of SHT_PROGBITS section with index 3: a section [index 3] has an invalid sh_name (0xffff) offset which goes past the end of the section name string table

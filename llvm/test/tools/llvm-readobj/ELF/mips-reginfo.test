@@ -2,7 +2,9 @@
 
 # RUN: yaml2obj --docnum=1 %s -o %t1
 # RUN: llvm-readobj -A %t1 | FileCheck %s --check-prefix=OPTIONS
-# RUN: llvm-readelf -A %t1 | FileCheck %s --check-prefix=OPTIONS
+
+## Like GNU readelf, llvm-readelf does not print the .reginfo section.
+# RUN: llvm-readelf -A %t1 | count 0
 
 # OPTIONS:      MIPS RegInfo {
 # OPTIONS-NEXT:   GP:            0x807060504030201
@@ -32,8 +34,6 @@ Sections:
 
 ## Check that we try to dump the .reginfo section when we are able to locate it by name.
 # RUN: yaml2obj --docnum=2 -DNAME=0xffff %s -o %t.err1
-# RUN: llvm-readelf -A %t.err1 2>&1 | \
-# RUN:   FileCheck %s -DFILE=%t.err1 --check-prefix=NAME-ERR-FOUND --implicit-check-not=warning:
 # RUN: llvm-readobj -A %t.err1 2>&1 | \
 # RUN:   FileCheck %s -DFILE=%t.err1 --check-prefix=NAME-ERR-FOUND --implicit-check-not=warning:
 

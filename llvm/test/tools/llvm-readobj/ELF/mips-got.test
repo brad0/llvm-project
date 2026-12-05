@@ -109,8 +109,8 @@ DynamicSymbols:
 #      BASIC-GNU-EMPTY:
 #       BASIC-GNU-NEXT: Local entries:
 #       BASIC-GNU-NEXT:           Address     Access          Initial
-#       BASIC-GNU-NEXT:  0000000000001132 -32736(gp) 1111111111111111 {{$}}
-#       BASIC-GNU-NEXT:  000000000000113a -32728(gp) 2222222222222222 {{$}}
+#       BASIC-GNU-NEXT:  0000000000001132 -32736(gp) 1111111111111111
+#       BASIC-GNU-NEXT:  000000000000113a -32728(gp) 2222222222222222
 #      BASIC-GNU-EMPTY:
 #       BASIC-GNU-NEXT: Global entries:
 #       BASIC-GNU-NEXT:           Address     Access          Initial         Sym.Val. Type    Ndx Name
@@ -177,16 +177,18 @@ DynamicSymbols:
 # STATIC-GOT-LLVM-NEXT:   ]
 # STATIC-GOT-LLVM-NEXT: }
 
+## Like GNU readelf, print the static GOT entries with a Value column and
+## without their purpose.
 # STATIC-GOT-GNU:       Static GOT:
 # STATIC-GOT-GNU-NEXT:   Canonical gp value: 0000000000009112
 # STATIC-GOT-GNU-EMPTY:
 # STATIC-GOT-GNU-NEXT:   Reserved entries:
-# STATIC-GOT-GNU-NEXT:             Address     Access          Initial Purpose
-# STATIC-GOT-GNU-NEXT:    0000000000001122 -32752(gp) 0000000000000000 Lazy resolver
-# STATIC-GOT-GNU-NEXT:    000000000000112a -32744(gp) ffffffffffffffff Module pointer (GNU extension)
+# STATIC-GOT-GNU-NEXT:             Address     Access            Value
+# STATIC-GOT-GNU-NEXT:    0000000000001122 -32752(gp) 0000000000000000{{$}}
+# STATIC-GOT-GNU-NEXT:    000000000000112a -32744(gp) ffffffffffffffff{{$}}
 # STATIC-GOT-GNU-EMPTY:
 # STATIC-GOT-GNU-NEXT:   Local entries:
-# STATIC-GOT-GNU-NEXT:             Address     Access          Initial
+# STATIC-GOT-GNU-NEXT:             Address     Access            Value
 # STATIC-GOT-GNU-NEXT:    0000000000001132 -32736(gp) 1111111111111111
 # STATIC-GOT-GNU-NEXT:    000000000000113a -32728(gp) 2222222222222222
 # STATIC-GOT-GNU-NEXT:    0000000000001142 -32720(gp) aaaaaaaaaaaaaaaa
@@ -262,8 +264,8 @@ DynamicSymbols:
 # BASIC32-GNU-EMPTY:
 #  BASIC32-GNU-NEXT: Local entries:
 #  BASIC32-GNU-NEXT:   Address     Access  Initial
-#  BASIC32-GNU-NEXT:  0000112a -32744(gp) 11111111 {{$}}
-#  BASIC32-GNU-NEXT:  0000112e -32740(gp) 22222222 {{$}}
+#  BASIC32-GNU-NEXT:  0000112a -32744(gp) 11111111
+#  BASIC32-GNU-NEXT:  0000112e -32740(gp) 22222222
 # BASIC32-GNU-EMPTY:
 #  BASIC32-GNU-NEXT: Global entries:
 #  BASIC32-GNU-NEXT:   Address     Access  Initial Sym.Val. Type    Ndx Name
