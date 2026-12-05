@@ -1286,6 +1286,10 @@ constexpr EnumStringDef<unsigned, 2> ElfMipsSectionFlagsDefs[] = {
 constexpr auto ElfMipsSectionFlags =
     BUILD_ENUM_STRINGS(ElfMipsSectionFlagsDefs);
 
+constexpr EnumStringDef<unsigned, 2> ElfPPCSectionFlagsDefs[] = {
+    ENUM_ENT(SHF_PPC_VLE, "v")};
+constexpr auto ElfPPCSectionFlags = BUILD_ENUM_STRINGS(ElfPPCSectionFlagsDefs);
+
 constexpr EnumStringDef<unsigned, 2> ElfX86_64SectionFlagsDefs[] = {
     ENUM_ENT(SHF_X86_64_LARGE, "l")};
 constexpr auto ElfX86_64SectionFlags =
@@ -1321,6 +1325,10 @@ getSectionFlagsForTarget(unsigned EOSAbi, unsigned EMachine) {
     break;
   case EM_MIPS:
     for (const auto &Entry : EnumStrings(ElfMipsSectionFlags))
+      Ret.push_back(&Entry);
+    break;
+  case EM_PPC:
+    for (const auto &Entry : EnumStrings(ElfPPCSectionFlags))
       Ret.push_back(&Entry);
     break;
   case EM_X86_64:
@@ -4127,6 +4135,8 @@ static void printSectionDescription(formatted_raw_ostream &OS,
     OS << ", l (large)";
   else if (EMachine == EM_ARM || EMachine == EM_AARCH64)
     OS << ", y (purecode)";
+  else if (EMachine == EM_PPC)
+    OS << ", v (VLE)";
 
   OS << ", p (processor specific)\n";
 }
