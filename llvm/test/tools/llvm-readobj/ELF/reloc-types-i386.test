@@ -46,8 +46,11 @@
 # LLVM: Type: R_386_TLS_DESC (41)
 # LLVM: Type: R_386_IRELATIVE (42)
 # LLVM: Type: R_386_GOT32X (43)
+# LLVM: Type: R_386_SIZE32 (38)
+# LLVM: Type: R_386_GNU_VTINHERIT (250)
+# LLVM: Type: R_386_GNU_VTENTRY (251)
 
-# GNU:      Relocation section '.rel.text' at offset 0x34 contains 41 entries:
+# GNU:      Relocation section '.rel.text' at offset 0x34 contains 44 entries:
 # GNU-NEXT:  Offset     Info    Type                Sym. Value  Symbol's Name
 # GNU-NEXT: 00000002  00000100 R_386_NONE             00000000   foo
 # GNU-NEXT: 00000008  00000101 R_386_32               00000000   foo
@@ -90,6 +93,9 @@
 # GNU-NEXT: 000000e6  00000129 R_386_TLS_DESC         00000000   foo
 # GNU-NEXT: 000000ec  0000012a R_386_IRELATIVE        00000000   foo
 # GNU-NEXT: 000000f2  0000012b R_386_GOT32X           00000000   foo
+# GNU-NEXT: 000000f8  00000126 R_386_SIZE32           00000000   foo
+# GNU-NEXT: 000000fe  000001fa R_386_GNU_VTINHERIT    00000000   foo
+# GNU-NEXT: 00000104  000001fb R_386_GNU_VTENTRY      00000000   foo
 
 --- !ELF
 FileHeader:
@@ -224,6 +230,15 @@ Sections:
         Symbol: foo
       - Offset: 0x00000000000000F2
         Type:   R_386_GOT32X
+        Symbol: foo
+      - Offset: 0x00000000000000F8
+        Type:   R_386_SIZE32
+        Symbol: foo
+      - Offset: 0x00000000000000FE
+        Type:   R_386_GNU_VTINHERIT
+        Symbol: foo
+      - Offset: 0x0000000000000104
+        Type:   R_386_GNU_VTENTRY
         Symbol: foo
 Symbols:
   - Name:    foo
