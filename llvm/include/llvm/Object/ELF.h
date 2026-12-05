@@ -754,7 +754,12 @@ StringRef ELFFile<ELFT>::getRelocationTypeName(uint32_t Type) const {
 template <class ELFT>
 void ELFFile<ELFT>::getRelocationTypeName(uint32_t Type,
                                           SmallVectorImpl<char> &Result) const {
-  if (!isMipsELF64()) {
+  if (ELFT::Is64Bits && getHeader().e_machine == ELF::EM_SPARCV9) {
+    // The type of a 64-bit SPARC relocation is in its low 8 bits. The other
+    // bits hold the second addend of an R_SPARC_OLO10 relocation.
+    StringRef Name = getRelocationTypeName(Type & 0xff);
+    Result.append(Name.begin(), Name.end());
+  } else if (!isMipsELF64()) {
     StringRef Name = getRelocationTypeName(Type);
     Result.append(Name.begin(), Name.end());
   } else {

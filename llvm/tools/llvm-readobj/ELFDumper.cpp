@@ -3887,6 +3887,12 @@ void GNUELFDumper<ELFT>::printRelRelaReloc(const Relocation<ELFT> &R,
     }
     Addend += utohexstr(RelAddend, /*LowerCase=*/true);
   }
+  // Like GNU readelf, print the second addend of an R_SPARC_OLO10
+  // relocation, which is in the upper 24 bits of its type.
+  if (ELFT::Is64Bits && this->Obj.getHeader().e_machine == ELF::EM_SPARCV9 &&
+      (R.Type & 0xff) == ELF::R_SPARC_OLO10)
+    Addend += " + " + utohexstr(uint64_t(SignExtend64<24>(R.Type >> 8)),
+                                /*LowerCase=*/true);
   OS << Addend << "\n";
 }
 
