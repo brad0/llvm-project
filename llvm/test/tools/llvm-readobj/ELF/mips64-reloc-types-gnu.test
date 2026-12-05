@@ -1,0 +1,50 @@
+## Check how llvm-readelf prints the three types of a MIPS64 relocation.
+## Like GNU readelf, the first type is printed in the Type column and the
+## second and third types are printed on separate lines.
+
+# RUN: yaml2obj %s -o %t
+# RUN: llvm-readelf --relocations %t | FileCheck %s --strict-whitespace --match-full-lines
+
+#      CHECK:Relocation section '.rela.text' at offset {{.*}} contains 3 entries:
+# CHECK-NEXT:    Offset             Info             Type               Symbol's Value  Symbol's Name + Addend
+# CHECK-NEXT:0000000000000000  0000000100051807 R_MIPS_GPREL16         0000000000000000 sym + 0
+# CHECK-NEXT:                    Type2: R_MIPS_SUB       {{$}}
+# CHECK-NEXT:                    Type3: R_MIPS_HI16      {{$}}
+# CHECK-NEXT:0000000000000008  0000000100000012 R_MIPS_64              0000000000000000 sym + 8
+# CHECK-NEXT:                    Type2: R_MIPS_NONE      {{$}}
+# CHECK-NEXT:                    Type3: R_MIPS_NONE      {{$}}
+# CHECK-NEXT:0000000000000010  0000000100ffee12 R_MIPS_64              0000000000000000 sym + 0
+# CHECK-NEXT:                    Type2: unrecognized: ee     {{$}}
+# CHECK-NEXT:                    Type3: unrecognized: ff     {{$}}
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2MSB
+  Type:    ET_REL
+  Machine: EM_MIPS
+Sections:
+  - Name: .text
+    Type: SHT_PROGBITS
+    Size: 24
+  - Name: .rela.text
+    Type: SHT_RELA
+    Info: .text
+    Relocations:
+      - Offset: 0
+        Symbol: sym
+        Type:   R_MIPS_GPREL16
+        Type2:  R_MIPS_SUB
+        Type3:  R_MIPS_HI16
+      - Offset: 8
+        Symbol: sym
+        Type:   R_MIPS_64
+        Addend: 8
+      - Offset: 16
+        Symbol: sym
+        Type:   R_MIPS_64
+        Type2:  0xee
+        Type3:  0xff
+Symbols:
+  - Name:    sym
+    Binding: STB_GLOBAL

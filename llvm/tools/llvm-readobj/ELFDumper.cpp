@@ -3860,8 +3860,14 @@ void GNUELFDumper<ELFT>::printRelRelaReloc(const Relocation<ELFT> &R,
   Fields[0].Str = to_string(format_hex_no_prefix(R.Offset, Width));
   Fields[1].Str = to_string(format_hex_no_prefix(R.Info, Width));
 
+  // A MIPS64 relocation has three types. Like GNU readelf, print the first
+  // one here and the other two on separate lines below.
+  const bool IsMips64 = this->Obj.isMipsELF64();
   SmallString<32> RelocName;
-  Fields[2].Str = this->getRelocTypeName(R.Type, RelocName);
+  if (IsMips64)
+    Fields[2].Str = this->Obj.getRelocationTypeName(R.Type & 0xff).str();
+  else
+    Fields[2].Str = this->getRelocTypeName(R.Type, RelocName);
 
   if (RelSym.Sym)
     Fields[3].Str =
@@ -3888,6 +3894,19 @@ void GNUELFDumper<ELFT>::printRelRelaReloc(const Relocation<ELFT> &R,
     Addend += utohexstr(RelAddend, /*LowerCase=*/true);
   }
   OS << Addend << "\n";
+
+  if (IsMips64) {
+    for (unsigned I = 2; I <= 3; ++I) {
+      uint8_t Type = R.Type >> (8 * (I - 1));
+      StringRef Name = this->Obj.getRelocationTypeName(Type);
+      OS << "                    Type" << I << ": ";
+      if (Name == "Unknown")
+        OS << "unrecognized: " << left_justify(utohexstr(Type, true), 7);
+      else
+        OS << left_justify(Name, 17);
+      OS << "\n";
+    }
+  }
 }
 
 template <class ELFT>
