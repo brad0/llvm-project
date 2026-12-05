@@ -3202,49 +3202,67 @@ MipsGOTParser<ELFT>::getPltSym(const Entry *E) const {
   }
 }
 
+// The second string is the name GNU readelf prints.
 // clang-format off
-constexpr EnumStringDef<unsigned> ElfMipsISAExtTypeDefs[] = {
-  {{"None"},                    Mips::AFL_EXT_NONE},
-  {{"Broadcom SB-1"},           Mips::AFL_EXT_SB1},
-  {{"Cavium Networks Octeon"},  Mips::AFL_EXT_OCTEON},
-  {{"Cavium Networks Octeon2"}, Mips::AFL_EXT_OCTEON2},
-  {{"Cavium Networks OcteonP"}, Mips::AFL_EXT_OCTEONP},
-  {{"Cavium Networks Octeon3"}, Mips::AFL_EXT_OCTEON3},
-  {{"LSI R4010"},               Mips::AFL_EXT_4010},
-  {{"Loongson 2E"},             Mips::AFL_EXT_LOONGSON_2E},
-  {{"Loongson 2F"},             Mips::AFL_EXT_LOONGSON_2F},
-  {{"Loongson 3A"},             Mips::AFL_EXT_LOONGSON_3A},
-  {{"MIPS R4650"},              Mips::AFL_EXT_4650},
-  {{"MIPS R10000"},             Mips::AFL_EXT_10000},
-  {{"NEC VR4100"},              Mips::AFL_EXT_4100},
-  {{"NEC VR4111/VR4181"},       Mips::AFL_EXT_4111},
-  {{"NEC VR4120"},              Mips::AFL_EXT_4120},
-  {{"NEC VR5400"},              Mips::AFL_EXT_5400},
-  {{"NEC VR5500"},              Mips::AFL_EXT_5500},
-  {{"RMI Xlr"},                 Mips::AFL_EXT_XLR},
-  {{"Toshiba R3900"},           Mips::AFL_EXT_3900},
-  {{"Toshiba R5900"},           Mips::AFL_EXT_5900},
+constexpr EnumStringDef<unsigned, 2> ElfMipsISAExtTypeDefs[] = {
+  {{"None", "None"},                       Mips::AFL_EXT_NONE},
+  {{"Broadcom SB-1", "Broadcom SB-1"},     Mips::AFL_EXT_SB1},
+  {{"Cavium Networks Octeon", "Cavium Networks Octeon"},
+                                           Mips::AFL_EXT_OCTEON},
+  {{"Cavium Networks Octeon2", "Cavium Networks Octeon2"},
+                                           Mips::AFL_EXT_OCTEON2},
+  {{"Cavium Networks OcteonP", "Cavium Networks OcteonP"},
+                                           Mips::AFL_EXT_OCTEONP},
+  {{"Cavium Networks Octeon3", "Cavium Networks Octeon3"},
+                                           Mips::AFL_EXT_OCTEON3},
+  {{"Imagination interAptiv MR2", "Imagination interAptiv MR2"},
+                                           Mips::AFL_EXT_INTERAPTIV_MR2},
+  {{"LSI R4010", "LSI R4010"},             Mips::AFL_EXT_4010},
+  {{"Loongson 2E", "ST Microelectronics Loongson 2E"},
+                                           Mips::AFL_EXT_LOONGSON_2E},
+  {{"Loongson 2F", "ST Microelectronics Loongson 2F"},
+                                           Mips::AFL_EXT_LOONGSON_2F},
+  {{"Loongson 3A", "Loongson 3A"},         Mips::AFL_EXT_LOONGSON_3A},
+  {{"MIPS R4650", "MIPS R4650"},           Mips::AFL_EXT_4650},
+  {{"MIPS R10000", "MIPS R10000"},         Mips::AFL_EXT_10000},
+  {{"NEC VR4100", "NEC VR4100"},           Mips::AFL_EXT_4100},
+  {{"NEC VR4111/VR4181", "NEC VR4111/VR4181"},
+                                           Mips::AFL_EXT_4111},
+  {{"NEC VR4120", "NEC VR4120"},           Mips::AFL_EXT_4120},
+  {{"NEC VR5400", "NEC VR5400"},           Mips::AFL_EXT_5400},
+  {{"NEC VR5500", "NEC VR5500"},           Mips::AFL_EXT_5500},
+  {{"RMI Xlr", "RMI XLR"},                 Mips::AFL_EXT_XLR},
+  {{"Toshiba R3900", "Toshiba R3900"},     Mips::AFL_EXT_3900},
+  {{"Toshiba R5900", "Toshiba R5900"},     Mips::AFL_EXT_5900},
+};
+
+// In the order GNU readelf prints them.
+constexpr EnumStringDef<unsigned, 2> ElfMipsASEFlagsDefs[] = {
+  {{"DSP", "DSP ASE"},                     Mips::AFL_ASE_DSP},
+  {{"DSPR2", "DSP R2 ASE"},                Mips::AFL_ASE_DSPR2},
+  {{"DSPR3", "DSP R3 ASE"},                Mips::AFL_ASE_DSPR3},
+  {{"Enhanced VA Scheme", "Enhanced VA Scheme"},
+                                           Mips::AFL_ASE_EVA},
+  {{"MCU", "MCU (MicroController) ASE"},   Mips::AFL_ASE_MCU},
+  {{"MDMX", "MDMX ASE"},                   Mips::AFL_ASE_MDMX},
+  {{"MIPS-3D", "MIPS-3D ASE"},             Mips::AFL_ASE_MIPS3D},
+  {{"MT", "MT ASE"},                       Mips::AFL_ASE_MT},
+  {{"SmartMIPS", "SmartMIPS ASE"},         Mips::AFL_ASE_SMARTMIPS},
+  {{"VZ", "VZ ASE"},                       Mips::AFL_ASE_VIRT},
+  {{"MSA", "MSA ASE"},                     Mips::AFL_ASE_MSA},
+  {{"MIPS16", "MIPS16 ASE"},               Mips::AFL_ASE_MIPS16},
+  {{"microMIPS", "MICROMIPS ASE"},         Mips::AFL_ASE_MICROMIPS},
+  {{"XPA", "XPA ASE"},                     Mips::AFL_ASE_XPA},
+  {{"MIPS16e2", "MIPS16e2 ASE"},           Mips::AFL_ASE_MIPS16E2},
+  {{"CRC", "CRC ASE"},                     Mips::AFL_ASE_CRC},
+  {{"GINV", "GINV ASE"},                   Mips::AFL_ASE_GINV},
+  {{"Loongson MMI", "Loongson MMI ASE"},   Mips::AFL_ASE_LOONGSON_MMI},
+  {{"Loongson CAM", "Loongson CAM ASE"},   Mips::AFL_ASE_LOONGSON_CAM},
+  {{"Loongson EXT", "Loongson EXT ASE"},   Mips::AFL_ASE_LOONGSON_EXT},
+  {{"Loongson EXT2", "Loongson EXT2 ASE"}, Mips::AFL_ASE_LOONGSON_EXT2},
 };
 // clang-format on
 constexpr auto ElfMipsISAExtType = BUILD_ENUM_STRINGS(ElfMipsISAExtTypeDefs);
-
-constexpr EnumStringDef<unsigned> ElfMipsASEFlagsDefs[] = {
-    {{"DSP"}, Mips::AFL_ASE_DSP},
-    {{"DSPR2"}, Mips::AFL_ASE_DSPR2},
-    {{"Enhanced VA Scheme"}, Mips::AFL_ASE_EVA},
-    {{"MCU"}, Mips::AFL_ASE_MCU},
-    {{"MDMX"}, Mips::AFL_ASE_MDMX},
-    {{"MIPS-3D"}, Mips::AFL_ASE_MIPS3D},
-    {{"MT"}, Mips::AFL_ASE_MT},
-    {{"SmartMIPS"}, Mips::AFL_ASE_SMARTMIPS},
-    {{"VZ"}, Mips::AFL_ASE_VIRT},
-    {{"MSA"}, Mips::AFL_ASE_MSA},
-    {{"MIPS16"}, Mips::AFL_ASE_MIPS16},
-    {{"microMIPS"}, Mips::AFL_ASE_MICROMIPS},
-    {{"XPA"}, Mips::AFL_ASE_XPA},
-    {{"CRC"}, Mips::AFL_ASE_CRC},
-    {{"GINV"}, Mips::AFL_ASE_GINV},
-};
 constexpr auto ElfMipsASEFlags = BUILD_ENUM_STRINGS(ElfMipsASEFlagsDefs);
 
 constexpr EnumStringDef<unsigned> ElfMipsFpABITypeDefs[] = {
@@ -3257,7 +3275,8 @@ constexpr EnumStringDef<unsigned> ElfMipsFpABITypeDefs[] = {
     {{"Hard float (32-bit CPU, Any FPU)"}, Mips::Val_GNU_MIPS_ABI_FP_XX},
     {{"Hard float (32-bit CPU, 64-bit FPU)"}, Mips::Val_GNU_MIPS_ABI_FP_64},
     {{"Hard float compat (32-bit CPU, 64-bit FPU)"},
-     Mips::Val_GNU_MIPS_ABI_FP_64A}};
+     Mips::Val_GNU_MIPS_ABI_FP_64A},
+    {{"NaN 2008 compatibility"}, Mips::Val_GNU_MIPS_ABI_FP_NAN2008}};
 constexpr auto ElfMipsFpABIType = BUILD_ENUM_STRINGS(ElfMipsFpABITypeDefs);
 
 constexpr EnumStringDef<unsigned> ElfMipsFlags1Defs[]{
@@ -7496,16 +7515,32 @@ template <class ELFT> void GNUELFDumper<ELFT>::printMipsABIFlags() {
   OS << "GPR size: " << getMipsRegisterSize(Flags->gpr_size) << "\n";
   OS << "CPR1 size: " << getMipsRegisterSize(Flags->cpr1_size) << "\n";
   OS << "CPR2 size: " << getMipsRegisterSize(Flags->cpr2_size) << "\n";
-  OS << "FP ABI: " << EnumStrings(ElfMipsFpABIType).toStringOrHex(Flags->fp_abi)
-     << "\n";
-  OS << "ISA Extension: "
-     << EnumStrings(ElfMipsISAExtType).toStringOrHex(Flags->isa_ext) << "\n";
-  if (Flags->ases == 0)
-    OS << "ASEs: None\n";
+  // Print the unknown values like GNU readelf.
+  StringRef FpABI = EnumStrings(ElfMipsFpABIType).toString(Flags->fp_abi);
+  if (FpABI.empty())
+    OS << "FP ABI: ??? (" << unsigned(Flags->fp_abi) << ")\n";
   else
-    // FIXME: Print each flag on a separate line.
-    OS << "ASEs: " << printFlags(Flags->ases, EnumStrings(ElfMipsASEFlags))
-       << "\n";
+    OS << "FP ABI: " << FpABI << "\n";
+  StringRef ISAExt =
+      EnumStrings(ElfMipsISAExtType).toString(Flags->isa_ext, /*StrIdx=*/1);
+  if (ISAExt.empty())
+    OS << "ISA Extension: Unknown (" << Flags->isa_ext << ")\n";
+  else
+    OS << "ISA Extension: " << ISAExt << "\n";
+  // Print each ASE on a separate line, then any unknown ASE bits.
+  OS << "ASEs:\n";
+  if (Flags->ases == 0) {
+    OS << "\tNone\n";
+  } else {
+    uint32_t Known = 0;
+    for (const auto &Flag : EnumStrings(ElfMipsASEFlags)) {
+      Known |= Flag.value();
+      if (Flags->ases & Flag.value())
+        OS << "\t" << Flag.name(1) << "\n";
+    }
+    if (uint32_t Unknown = Flags->ases & ~Known)
+      OS << "\tUnknown (" << utohexstr(Unknown, /*LowerCase=*/true) << ")\n";
+  }
   OS << "FLAGS 1: " << format_hex_no_prefix(Flags->flags1, 8, false) << "\n";
   OS << "FLAGS 2: " << format_hex_no_prefix(Flags->flags2, 8, false) << "\n";
   OS << "\n";

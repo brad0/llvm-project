@@ -884,6 +884,7 @@ void ScalarEnumerationTraits<ELFYAML::MIPS_ABI_FP>::enumeration(
   ECase(FP_XX);
   ECase(FP_64);
   ECase(FP_64A);
+  ECase(FP_NAN2008);
 #undef ECase
 }
 
@@ -910,6 +911,7 @@ void ScalarEnumerationTraits<ELFYAML::MIPS_AFL_EXT>::enumeration(
   ECase(EXT_LOONGSON_2E);
   ECase(EXT_LOONGSON_2F);
   ECase(EXT_OCTEON3);
+  ECase(EXT_INTERAPTIV_MR2);
 #undef ECase
 }
 
@@ -941,8 +943,14 @@ void ScalarBitSetTraits<ELFYAML::MIPS_AFL_ASE>::bitset(
   BCase(MIPS16);
   BCase(MICROMIPS);
   BCase(XPA);
+  BCase(DSPR3);
+  BCase(MIPS16E2);
   BCase(CRC);
   BCase(GINV);
+  BCase(LOONGSON_MMI);
+  BCase(LOONGSON_CAM);
+  BCase(LOONGSON_EXT);
+  BCase(LOONGSON_EXT2);
 #undef BCase
 }
 

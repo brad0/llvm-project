@@ -22,7 +22,9 @@
 #  GNU-NEXT:CPR2 size: 128
 #  GNU-NEXT:FP ABI: Soft float
 #  GNU-NEXT:ISA Extension: Broadcom SB-1
-#  GNU-NEXT:ASEs: DSP, DSPR2
+#  GNU-NEXT:ASEs:
+#  GNU-NEXT:	DSP ASE
+#  GNU-NEXT:	DSP R2 ASE
 #  GNU-NEXT:FLAGS 1: 00000001
 #  GNU-NEXT:FLAGS 2: ffffffff
 
@@ -62,7 +64,7 @@ Sections:
     Version:      [[VERSION=101]]
     ISA:          [[ISA=MIPS32]]
     ISARevision:  [[ISAREV=102]]
-    ISAExtension: EXT_SB1
+    ISAExtension: [[EXT=EXT_SB1]]
     ASEs:         [ [[ASES=DSP,DSPR2]] ]
     FpABI:        [[FPABI=FP_SOFT]]
     GPRSize:      [[GPR=REG_32]]
@@ -242,32 +244,91 @@ Sections:
 
 # FPABI-FP64A: FP ABI: Hard float compat (32-bit CPU, 64-bit FPU)
 
+# RUN: yaml2obj %s -DFPABI=FP_NAN2008 -o %t.fpabi.nan2008
+# RUN: llvm-readelf -A %t.fpabi.nan2008 | FileCheck %s --check-prefix=FPABI-NAN2008
+# RUN: llvm-readobj -A %t.fpabi.nan2008 | FileCheck %s --check-prefix=FPABI-NAN2008
+
+# FPABI-NAN2008: FP ABI: NaN 2008 compatibility
+
+## Check how we dump the isa_ext field. llvm-readelf prints the names
+## GNU readelf prints.
+
+# RUN: yaml2obj %s -DEXT=EXT_XLR -o %t.ext.xlr
+# RUN: llvm-readelf -A %t.ext.xlr | FileCheck %s --check-prefix=EXT-GNU -DVAL="RMI XLR"
+# RUN: llvm-readobj -A %t.ext.xlr | FileCheck %s --check-prefix=EXT-LLVM -DVAL="RMI Xlr (0x1)"
+
+# EXT-GNU:  ISA Extension: [[VAL]]{{$}}
+# EXT-LLVM: ISA Extension: [[VAL]]{{$}}
+
+# RUN: yaml2obj %s -DEXT=EXT_LOONGSON_2E -o %t.ext.2e
+# RUN: llvm-readelf -A %t.ext.2e | FileCheck %s --check-prefix=EXT-GNU -DVAL="ST Microelectronics Loongson 2E"
+# RUN: llvm-readobj -A %t.ext.2e | FileCheck %s --check-prefix=EXT-LLVM -DVAL="Loongson 2E (0x11)"
+
+# RUN: yaml2obj %s -DEXT=EXT_LOONGSON_2F -o %t.ext.2f
+# RUN: llvm-readelf -A %t.ext.2f | FileCheck %s --check-prefix=EXT-GNU -DVAL="ST Microelectronics Loongson 2F"
+# RUN: llvm-readobj -A %t.ext.2f | FileCheck %s --check-prefix=EXT-LLVM -DVAL="Loongson 2F (0x12)"
+
+# RUN: yaml2obj %s -DEXT=EXT_INTERAPTIV_MR2 -o %t.ext.iamr2
+# RUN: llvm-readelf -A %t.ext.iamr2 | FileCheck %s --check-prefix=EXT-GNU -DVAL="Imagination interAptiv MR2"
+# RUN: llvm-readobj -A %t.ext.iamr2 | FileCheck %s --check-prefix=EXT-LLVM -DVAL="Imagination interAptiv MR2 (0x14)"
+
 ## Check how we dump ASEs.
 # RUN: yaml2obj %s -DASES="" -o %t.ases.no
 # RUN: llvm-readelf -A %t.ases.no | FileCheck %s --check-prefix=FPABI-ASES-NONE-GNU
 # RUN: llvm-readobj -A %t.ases.no | FileCheck %s --check-prefix=FPABI-ASES-NONE-LLVM
 
-# FPABI-ASES-NONE-GNU: ASEs: None
+# FPABI-ASES-NONE-GNU:      ASEs:
+# FPABI-ASES-NONE-GNU-NEXT: 	None
 
 # FPABI-ASES-NONE-LLVM:      ASEs [ (0x0)
 # FPABI-ASES-NONE-LLVM-NEXT: ]
 
-# RUN: yaml2obj %s -DASES="DSP,DSPR2,EVA,MCU,MDMX,MIPS3D,MT,SMARTMIPS,VIRT,MSA,MIPS16,MICROMIPS,XPA,CRC,GINV" -o %t.ases.all
+# RUN: yaml2obj %s -DASES="DSP,DSPR2,DSPR3,EVA,MCU,MDMX,MIPS3D,MT,SMARTMIPS,VIRT,MSA,MIPS16,MICROMIPS,XPA,MIPS16E2,CRC,GINV,LOONGSON_MMI,LOONGSON_CAM,LOONGSON_EXT,LOONGSON_EXT2" -o %t.ases.all
 # RUN: llvm-readelf -A %t.ases.all | FileCheck %s --check-prefix=FPABI-ASES-ALL-GNU
 # RUN: llvm-readobj -A %t.ases.all | FileCheck %s --check-prefix=FPABI-ASES-ALL-LLVM
 
-# FPABI-ASES-ALL-GNU: ASEs: DSP, DSPR2, Enhanced VA Scheme, MCU, MDMX, MIPS-3D, MT, SmartMIPS, VZ, MSA, MIPS16, microMIPS, XPA, CRC, GINV
+## llvm-readelf prints each ASE on a separate line, in the order GNU readelf
+## prints them.
+# FPABI-ASES-ALL-GNU:      ASEs:
+# FPABI-ASES-ALL-GNU-NEXT: 	DSP ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	DSP R2 ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	DSP R3 ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	Enhanced VA Scheme
+# FPABI-ASES-ALL-GNU-NEXT: 	MCU (MicroController) ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	MDMX ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	MIPS-3D ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	MT ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	SmartMIPS ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	VZ ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	MSA ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	MIPS16 ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	MICROMIPS ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	XPA ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	MIPS16e2 ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	CRC ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	GINV ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	Loongson MMI ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	Loongson CAM ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	Loongson EXT ASE
+# FPABI-ASES-ALL-GNU-NEXT: 	Loongson EXT2 ASE
+# FPABI-ASES-ALL-GNU-NEXT: FLAGS 1:
 
-# FPABI-ASES-ALL-LLVM:      ASEs [ (0x29FFF)
+# FPABI-ASES-ALL-LLVM:      ASEs [ (0x3EFFFF)
 # FPABI-ASES-ALL-LLVM-NEXT:   CRC (0x8000)
 # FPABI-ASES-ALL-LLVM-NEXT:   DSP (0x1)
 # FPABI-ASES-ALL-LLVM-NEXT:   DSPR2 (0x2)
+# FPABI-ASES-ALL-LLVM-NEXT:   DSPR3 (0x2000)
 # FPABI-ASES-ALL-LLVM-NEXT:   Enhanced VA Scheme (0x4)
 # FPABI-ASES-ALL-LLVM-NEXT:   GINV (0x20000)
+# FPABI-ASES-ALL-LLVM-NEXT:   Loongson CAM (0x80000)
+# FPABI-ASES-ALL-LLVM-NEXT:   Loongson EXT (0x100000)
+# FPABI-ASES-ALL-LLVM-NEXT:   Loongson EXT2 (0x200000)
+# FPABI-ASES-ALL-LLVM-NEXT:   Loongson MMI (0x40000)
 # FPABI-ASES-ALL-LLVM-NEXT:   MCU (0x8)
 # FPABI-ASES-ALL-LLVM-NEXT:   MDMX (0x10)
 # FPABI-ASES-ALL-LLVM-NEXT:   MIPS-3D (0x20)
 # FPABI-ASES-ALL-LLVM-NEXT:   MIPS16 (0x400)
+# FPABI-ASES-ALL-LLVM-NEXT:   MIPS16e2 (0x4000)
 # FPABI-ASES-ALL-LLVM-NEXT:   MSA (0x200)
 # FPABI-ASES-ALL-LLVM-NEXT:   MT (0x40)
 # FPABI-ASES-ALL-LLVM-NEXT:   SmartMIPS (0x80)
@@ -390,3 +451,28 @@ Sections:
 # RUN:   FileCheck %s -DFILE=%t.err4 --check-prefix=NAME-ERR-NOTFOUND --implicit-check-not=warning: --implicit-check-not="MIPS ABI Flags"
 
 # NAME-ERR-NOTFOUND: warning: '[[FILE]]': unable to read the name of SHT_MIPS_ABIFLAGS section with index 2: a section [index 2] has an invalid sh_name (0xffff) offset which goes past the end of the section name string table
+
+## Check how llvm-readelf prints unknown fp_abi, isa_ext and ases values,
+## like GNU readelf. The fields are: version, isa_level, isa_rev, gpr_size,
+## cpr1_size, cpr2_size, fp_abi, isa_ext, ases, flags1 and flags2.
+# RUN: yaml2obj --docnum=4 %s -o %t.unknown
+# RUN: llvm-readelf -A %t.unknown | FileCheck %s --check-prefix=UNKNOWN --strict-whitespace --match-full-lines
+
+#      UNKNOWN:FP ABI: ??? (9)
+# UNKNOWN-NEXT:ISA Extension: Unknown (21)
+# UNKNOWN-NEXT:ASEs:
+# UNKNOWN-NEXT:	DSP ASE
+# UNKNOWN-NEXT:	Unknown (c10000)
+# UNKNOWN-NEXT:FLAGS 1: 00000000
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_MIPS
+Sections:
+  - Name:         .MIPS.abiflags
+    Type:         SHT_PROGBITS
+    AddressAlign: 8
+    Content:      "0000200101010009150000000100c1000000000000000000"
