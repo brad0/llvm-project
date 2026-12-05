@@ -142,6 +142,13 @@
 # CHECK: Type: R_ARM_TLS_GD32_FDPIC (165)
 # CHECK: Type: R_ARM_TLS_LDM32_FDPIC (166)
 # CHECK: Type: R_ARM_TLS_IE32_FDPIC (167)
+# CHECK: Type: R_ARM_RXPC25 (249)
+# CHECK: Type: R_ARM_RSBREL32 (250)
+# CHECK: Type: R_ARM_THM_RPC22 (251)
+# CHECK: Type: R_ARM_RREL32 (252)
+# CHECK: Type: R_ARM_RABS32 (253)
+# CHECK: Type: R_ARM_RPC24 (254)
+# CHECK: Type: R_ARM_RBASE (255)
 
 --- !ELF
 FileHeader:
@@ -292,3 +299,10 @@ Sections:
       - Type: R_ARM_TLS_GD32_FDPIC
       - Type: R_ARM_TLS_LDM32_FDPIC
       - Type: R_ARM_TLS_IE32_FDPIC
+      - Type: R_ARM_RXPC25
+      - Type: R_ARM_RSBREL32
+      - Type: R_ARM_THM_RPC22
+      - Type: R_ARM_RREL32
+      - Type: R_ARM_RABS32
+      - Type: R_ARM_RPC24
+      - Type: R_ARM_RBASE

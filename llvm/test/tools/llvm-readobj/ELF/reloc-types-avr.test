@@ -1,0 +1,92 @@
+## Test that llvm-readobj shows proper relocation type
+## names and values for the AVR target.
+
+# RUN: yaml2obj %s -o %t-avr.o
+# RUN: llvm-readobj -r --expand-relocs %t-avr.o | FileCheck %s
+
+# CHECK: Type: R_AVR_NONE (0)
+# CHECK: Type: R_AVR_32 (1)
+# CHECK: Type: R_AVR_7_PCREL (2)
+# CHECK: Type: R_AVR_13_PCREL (3)
+# CHECK: Type: R_AVR_16 (4)
+# CHECK: Type: R_AVR_16_PM (5)
+# CHECK: Type: R_AVR_LO8_LDI (6)
+# CHECK: Type: R_AVR_HI8_LDI (7)
+# CHECK: Type: R_AVR_HH8_LDI (8)
+# CHECK: Type: R_AVR_LO8_LDI_NEG (9)
+# CHECK: Type: R_AVR_HI8_LDI_NEG (10)
+# CHECK: Type: R_AVR_HH8_LDI_NEG (11)
+# CHECK: Type: R_AVR_LO8_LDI_PM (12)
+# CHECK: Type: R_AVR_HI8_LDI_PM (13)
+# CHECK: Type: R_AVR_HH8_LDI_PM (14)
+# CHECK: Type: R_AVR_LO8_LDI_PM_NEG (15)
+# CHECK: Type: R_AVR_HI8_LDI_PM_NEG (16)
+# CHECK: Type: R_AVR_HH8_LDI_PM_NEG (17)
+# CHECK: Type: R_AVR_CALL (18)
+# CHECK: Type: R_AVR_LDI (19)
+# CHECK: Type: R_AVR_6 (20)
+# CHECK: Type: R_AVR_6_ADIW (21)
+# CHECK: Type: R_AVR_MS8_LDI (22)
+# CHECK: Type: R_AVR_MS8_LDI_NEG (23)
+# CHECK: Type: R_AVR_LO8_LDI_GS (24)
+# CHECK: Type: R_AVR_HI8_LDI_GS (25)
+# CHECK: Type: R_AVR_8 (26)
+# CHECK: Type: R_AVR_8_LO8 (27)
+# CHECK: Type: R_AVR_8_HI8 (28)
+# CHECK: Type: R_AVR_8_HLO8 (29)
+# CHECK: Type: R_AVR_DIFF8 (30)
+# CHECK: Type: R_AVR_DIFF16 (31)
+# CHECK: Type: R_AVR_DIFF32 (32)
+# CHECK: Type: R_AVR_LDS_STS_16 (33)
+# CHECK: Type: R_AVR_PORT6 (34)
+# CHECK: Type: R_AVR_PORT5 (35)
+# CHECK: Type: R_AVR_32_PCREL (36)
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_AVR
+Sections:
+  - Name: .rela.text
+    Type: SHT_RELA
+## yaml2obj has no relocation names for this machine.
+    Relocations:
+      - Type: 0
+      - Type: 1
+      - Type: 2
+      - Type: 3
+      - Type: 4
+      - Type: 5
+      - Type: 6
+      - Type: 7
+      - Type: 8
+      - Type: 9
+      - Type: 10
+      - Type: 11
+      - Type: 12
+      - Type: 13
+      - Type: 14
+      - Type: 15
+      - Type: 16
+      - Type: 17
+      - Type: 18
+      - Type: 19
+      - Type: 20
+      - Type: 21
+      - Type: 22
+      - Type: 23
+      - Type: 24
+      - Type: 25
+      - Type: 26
+      - Type: 27
+      - Type: 28
+      - Type: 29
+      - Type: 30
+      - Type: 31
+      - Type: 32
+      - Type: 33
+      - Type: 34
+      - Type: 35
+      - Type: 36
