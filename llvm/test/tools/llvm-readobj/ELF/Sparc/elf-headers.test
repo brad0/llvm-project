@@ -1,4 +1,6 @@
-## Test various combinations of ELF flag values for SPARC.
+## Test various combinations of ELF flag values for SPARC. llvm-readelf prints
+## the names GNU readelf prints, and the memory model of an EM_SPARCV9 file
+## with a nonzero e_flags.
 
 # RUN: yaml2obj %s -o %t -DCLASS_NAME="ELFCLASS32" -DMACHINE_NAME="EM_SPARC" -DFLAG_NAME=""
 # RUN: llvm-readobj -h %t | FileCheck %s --check-prefixes=LLVM-COMMON -DFLAG_VALUE=0x0
@@ -9,7 +11,7 @@
 # RUN: llvm-readobj -h %t | FileCheck %s --check-prefixes=LLVM-COMMON,LLVM-FLAG0 \
 # RUN:   -DFLAG0_NAME=EF_SPARC_32PLUS -DFLAG_VALUE=0x100
 # RUN: llvm-readelf -h %t | FileCheck %s --match-full-lines --check-prefix=GNU \
-# RUN:   -DFLAG_VALUE=0x100 -DGNU_FLAG_NAME=", V8+ ABI"
+# RUN:   -DFLAG_VALUE=0x100 -DGNU_FLAG_NAME=", v8+"
 
 # RUN: yaml2obj %s -o %t -DCLASS_NAME="ELFCLASS32" -DMACHINE_NAME="EM_SPARC32PLUS" \
 # RUN:   -DFLAG_NAME="EF_SPARC_32PLUS, EF_SPARC_SUN_US1"
@@ -18,7 +20,7 @@
 # RUN:   -DFLAG0_NAME=EF_SPARC_32PLUS -DFLAG1_NAME=EF_SPARC_SUN_US1
 # RUN: llvm-readelf -h %t | FileCheck %s --match-full-lines --check-prefix=GNU \
 # RUN:   -DFLAG_VALUE=0x300 \
-# RUN:   -DGNU_FLAG_NAME=", V8+ ABI, Sun UltraSPARC I extensions"
+# RUN:   -DGNU_FLAG_NAME=", v8+, ultrasparcI"
 
 # RUN: yaml2obj %s -o %t -DCLASS_NAME="ELFCLASS32" -DMACHINE_NAME="EM_SPARC32PLUS" \
 # RUN:   -DFLAG_NAME="EF_SPARC_32PLUS, EF_SPARC_SUN_US1, EF_SPARC_HAL_R1, EF_SPARC_SUN_US3"
@@ -28,7 +30,7 @@
 # RUN:   -DFLAG2_NAME=EF_SPARC_SUN_US1 -DFLAG3_NAME=EF_SPARC_SUN_US3
 # RUN: llvm-readelf -h %t | FileCheck %s --match-full-lines --check-prefix=GNU \
 # RUN:   -DFLAG_VALUE=0xf00 \
-# RUN:   -DGNU_FLAG_NAME=", V8+ ABI, Sun UltraSPARC I extensions, HAL/Fujitsu R1 extensions, Sun UltraSPARC III extensions"
+# RUN:   -DGNU_FLAG_NAME=", v8+, ultrasparcI, ultrasparcIII, halr1"
 
 # RUN: yaml2obj %s -o %t -DCLASS_NAME="ELFCLASS64" -DMACHINE_NAME="EM_SPARCV9" -DFLAG_NAME=""
 # RUN: llvm-readobj -h %t | FileCheck %s --check-prefixes=LLVM-COMMON -DFLAG_VALUE=0x0
@@ -39,7 +41,7 @@
 # RUN: llvm-readobj -h %t | FileCheck %s --check-prefixes=LLVM-COMMON,LLVM-FLAG0 \
 # RUN:   -DFLAG_VALUE=0x200 -DFLAG0_NAME=EF_SPARC_SUN_US1
 # RUN: llvm-readelf -h %t | FileCheck %s --match-full-lines --check-prefix=GNU \
-# RUN:   -DFLAG_VALUE=0x200 -DGNU_FLAG_NAME=", Sun UltraSPARC I extensions"
+# RUN:   -DFLAG_VALUE=0x200 -DGNU_FLAG_NAME=", ultrasparcI, tso"
 
 # RUN: yaml2obj %s -o %t -DCLASS_NAME="ELFCLASS64" -DMACHINE_NAME="EM_SPARCV9" \
 # RUN:   -DFLAG_NAME="EF_SPARC_SUN_US1, EF_SPARCV9_RMO"
@@ -48,7 +50,7 @@
 # RUN:   -DFLAG0_NAME=EF_SPARCV9_RMO -DFLAG1_NAME=EF_SPARC_SUN_US1
 # RUN: llvm-readelf -h %t | FileCheck %s --match-full-lines --check-prefix=GNU \
 # RUN:   -DFLAG_VALUE=0x202 \
-# RUN:   -DGNU_FLAG_NAME=", Sun UltraSPARC I extensions, Relaxed Memory Ordering"
+# RUN:   -DGNU_FLAG_NAME=", ultrasparcI, rmo"
 
 # RUN: yaml2obj %s -o %t -DCLASS_NAME="ELFCLASS64" -DMACHINE_NAME="EM_SPARCV9" \
 # RUN:   -DFLAG_NAME="EF_SPARC_SUN_US1, EF_SPARC_HAL_R1, EF_SPARC_SUN_US3, EF_SPARCV9_PSO"
@@ -58,7 +60,13 @@
 # RUN:   -DFLAG2_NAME=EF_SPARC_SUN_US1 -DFLAG3_NAME=EF_SPARC_SUN_US3
 # RUN: llvm-readelf -h %t | FileCheck %s --match-full-lines --check-prefix=GNU \
 # RUN:   -DFLAG_VALUE=0xe01\
-# RUN:   -DGNU_FLAG_NAME=", Sun UltraSPARC I extensions, HAL/Fujitsu R1 extensions, Sun UltraSPARC III extensions, Partial Store Ordering"
+# RUN:   -DGNU_FLAG_NAME=", ultrasparcI, ultrasparcIII, halr1, pso"
+
+# RUN: yaml2obj %s -o %t -DCLASS_NAME="ELFCLASS64" -DMACHINE_NAME="EM_SPARCV9" -DFLAG_NAME="EF_SPARC_LEDATA"
+# RUN: llvm-readobj -h %t | FileCheck %s --check-prefixes=LLVM-COMMON,LLVM-FLAG0 \
+# RUN:   -DFLAG_VALUE=0x800000 -DFLAG0_NAME=EF_SPARC_LEDATA
+# RUN: llvm-readelf -h %t | FileCheck %s --match-full-lines --check-prefix=GNU \
+# RUN:   -DFLAG_VALUE=0x800000 -DGNU_FLAG_NAME=", ledata, tso"
 
 --- !ELF
 FileHeader:
