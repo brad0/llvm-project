@@ -647,6 +647,7 @@ public:
   bool isABI_N32() const { return ABI.IsN32(); }
   bool isABI_N64() const { return ABI.IsN64(); }
   bool isABI_O32() const { return ABI.IsO32(); }
+  bool isABI_EABI() const { return ABI.IsEABI(); }
   bool isABI_FPXX() const {
     return getSTI().hasFeature(Mips::FeatureFPXX);
   }
@@ -3830,10 +3831,10 @@ bool MipsAsmParser::emitPartialAddress(MipsTargetStreamer &TOut, SMLoc IDLoc,
     const auto *GotExpr =
         MCSpecifierExpr::create(GotSym, Mips::S_GOT, getContext());
 
-    if(isABI_O32() || isABI_N32()) {
+    if (isABI_O32() || isABI_N32() || isABI_EABI()) {
       TOut.emitRRX(Mips::LW, ATReg, GPReg, MCOperand::createExpr(GotExpr),
                    IDLoc, STI);
-    } else { //isABI_N64()
+    } else { // isABI_N64()
       TOut.emitRRX(Mips::LD, ATReg, GPReg, MCOperand::createExpr(GotExpr),
                    IDLoc, STI);
     }
@@ -3848,9 +3849,9 @@ bool MipsAsmParser::emitPartialAddress(MipsTargetStreamer &TOut, SMLoc IDLoc,
     // FIXME: With -msym32 option, the address expansion for N64 should probably
     // use the O32 / N32 case. It's safe to use the 64 address expansion as the
     // symbol's value is considered sign extended.
-    if(isABI_O32() || isABI_N32()) {
+    if (isABI_O32() || isABI_N32() || isABI_EABI()) {
       TOut.emitRX(Mips::LUi, ATReg, MCOperand::createExpr(HiExpr), IDLoc, STI);
-    } else { //isABI_N64()
+    } else { // isABI_N64()
       const MCExpr *HighestSym = MCSymbolRefExpr::create(Sym, getContext());
       const auto *HighestExpr =
           MCSpecifierExpr::create(HighestSym, Mips::S_HIGHEST, getContext());
@@ -5783,7 +5784,7 @@ bool MipsAsmParser::expandLoadStoreDMacro(MCInst &Inst, SMLoc IDLoc,
                                           MCStreamer &Out,
                                           const MCSubtargetInfo *STI,
                                           bool IsLoad) {
-  if (!isABI_O32())
+  if (!isABI_O32() && !isABI_EABI())
     return true;
 
   warnIfNoMacro(IDLoc);
@@ -5831,7 +5832,7 @@ bool MipsAsmParser::expandLoadStoreDM1Macro(MCInst &Inst, SMLoc IDLoc,
                                             MCStreamer &Out,
                                             const MCSubtargetInfo *STI,
                                             bool IsLoad) {
-  if (!isABI_O32())
+  if (!isABI_O32() && !isABI_EABI())
     return true;
 
   warnIfNoMacro(IDLoc);

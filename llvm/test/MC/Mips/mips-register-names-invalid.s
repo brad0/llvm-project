@@ -1,5 +1,8 @@
 # RUN: not llvm-mc %s -triple=mips-unknown-freebsd -defsym O32=1 -show-encoding 2>%t0
 # RUN: FileCheck %s --check-prefixes=CHECK,O32 < %t0
+# RUN: not llvm-mc %s -triple=mips-unknown-elf -target-abi eabi -defsym O32=1 \
+# RUN:   -show-encoding 2>%t3
+# RUN: FileCheck %s --check-prefixes=CHECK,O32 < %t3
 # RUN: not llvm-mc %s -triple=mips64-unknown-freebsd -target-abi n32 -show-encoding 2>%t1
 # RUN: FileCheck %s < %t1
 # RUN: not llvm-mc %s -triple=mips64-unknown-freebsd -target-abi n64 -show-encoding 2>%t2

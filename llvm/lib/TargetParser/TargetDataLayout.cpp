@@ -159,6 +159,9 @@ static MipsABI getMipsABI(const Triple &TT, StringRef ABIName) {
     return MipsABI::P32;
   if (ABIName.starts_with("n64"))
     return MipsABI::N64;
+  // The 32-bit EABI has the same data layout as O32.
+  if (ABIName.starts_with("eabi"))
+    return MipsABI::O32;
   if (TT.isABIN32())
     return MipsABI::N32;
   assert(ABIName.empty() && "Unknown ABI option for MIPS");

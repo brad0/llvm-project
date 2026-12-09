@@ -1,5 +1,7 @@
 # RUN: llvm-mc -triple mips-mti-linux-gnu -mcpu=mips32r2 \
 # RUN:         -show-encoding %s | FileCheck --check-prefixes=ALL,32 %s
+# RUN: llvm-mc -triple mips-unknown-elf -mcpu=mips32r2 -target-abi eabi \
+# RUN:         -show-encoding %s | FileCheck --check-prefixes=ALL,32 %s
 # RUN: llvm-mc -triple mips-mti-linux-gnu -mcpu=mips32r2 -mattr=+micromips \
 # RUN:         -show-encoding %s | FileCheck --check-prefixes=ALL,MM2 %s
 # RUN: llvm-mc -triple mips-mti-linux-gnu -mcpu=mips32r6 -mattr=+micromips \

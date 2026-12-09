@@ -101,8 +101,10 @@ MVT MipsTargetLowering::getRegisterTypeForCallingConv(LLVMContext &Context,
     return getRegisterType(Context, VT);
 
   if (VT.isPow2VectorType() && VT.getVectorElementType().isRound())
-    return Subtarget.isABI_O32() || VT.getSizeInBits() == 32 ? MVT::i32
-                                                             : MVT::i64;
+    return Subtarget.isABI_O32() || Subtarget.isABI_EABI() ||
+                   VT.getSizeInBits() == 32
+               ? MVT::i32
+               : MVT::i64;
   return getRegisterType(Context, VT.getVectorElementType());
 }
 
@@ -111,7 +113,9 @@ unsigned MipsTargetLowering::getNumRegistersForCallingConv(LLVMContext &Context,
                                                            EVT VT) const {
   if (VT.isVector()) {
     if (VT.isPow2VectorType() && VT.getVectorElementType().isRound())
-      return divideCeil(VT.getSizeInBits(), Subtarget.isABI_O32() ? 32 : 64);
+      return divideCeil(VT.getSizeInBits(),
+                        Subtarget.isABI_O32() || Subtarget.isABI_EABI() ? 32
+                                                                        : 64);
     return VT.getVectorNumElements() *
            getNumRegisters(Context, VT.getVectorElementType());
   }
@@ -3470,6 +3474,75 @@ static bool CC_MipsO32_FP64(unsigned ValNo, MVT ValVT, MVT LocVT,
                                         ISD::ArgFlagsTy ArgFlags, Type *OrigTy,
                                         CCState &State);
 
+//===----------------------------------------------------------------------===//
+// Mips EABI rules, as implemented by GCC's -mabi=eabi. Only the 32-bit form
+// with single-float or soft-float is supported:
+// ---
+// i32 - Passed in $4-$11 and the stack.
+// i64 - Passed in an even/odd pair of $4-$11, skipping an odd register if
+//       needed. If no pair is left, the value is passed on the stack with
+//       8-byte alignment.
+// f32 - Passed in $f12-$f19 and the stack. The FPRs are allocated separately
+//       from the GPRs, so floats do not use up GPRs and vice versa.
+//
+// There is no reserved argument area, and variable arguments are passed
+// in the same way as fixed arguments. Doubles are soft-float, so they are
+// passed as i64.
+//===----------------------------------------------------------------------===//
+
+static bool CC_MipsEABI(unsigned ValNo, MVT ValVT, MVT LocVT,
+                        CCValAssign::LocInfo LocInfo, ISD::ArgFlagsTy ArgFlags,
+                        Type *OrigTy, CCState &State) {
+  const MipsSubtarget &Subtarget = static_cast<const MipsSubtarget &>(
+      State.getMachineFunction().getSubtarget());
+  ArrayRef<MCPhysReg> IntRegs = Subtarget.getABI().getArgRegs(false);
+  static const MCPhysReg F32Regs[] = {Mips::F12, Mips::F13, Mips::F14,
+                                      Mips::F15, Mips::F16, Mips::F17,
+                                      Mips::F18, Mips::F19};
+
+  // Byval arguments are handled by CC_Mips_ByVal.
+  if (ArgFlags.isByVal())
+    return true;
+
+  // Promote i8 and i16.
+  if (LocVT == MVT::i8 || LocVT == MVT::i16) {
+    LocVT = MVT::i32;
+    if (ArgFlags.isSExt())
+      LocInfo = CCValAssign::SExt;
+    else if (ArgFlags.isZExt())
+      LocInfo = CCValAssign::ZExt;
+    else
+      LocInfo = CCValAssign::AExt;
+  }
+
+  // Arguments are aligned to at least a word and at most a doubleword.
+  Align OrigAlign =
+      std::clamp(ArgFlags.getNonZeroOrigAlign(), Align(4), Align(8));
+  MCRegister Reg;
+
+  if (LocVT == MVT::i32) {
+    Reg = State.AllocateReg(IntRegs);
+    // A doubleword-aligned value, such as the first half of an i64, must
+    // start in an even-numbered register. If an odd one is next, skip it.
+    if (Reg && OrigAlign == Align(8) &&
+        (llvm::find(IntRegs, Reg) - IntRegs.begin()) % 2)
+      Reg = State.AllocateReg(IntRegs);
+  } else if (LocVT == MVT::f32) {
+    Reg = State.AllocateReg(F32Regs);
+  } else {
+    llvm_unreachable("Cannot handle this ValVT.");
+  }
+
+  if (Reg) {
+    State.addLoc(CCValAssign::getReg(ValNo, ValVT, Reg, LocVT, LocInfo));
+    return false;
+  }
+
+  unsigned Offset = State.AllocateStack(4, OrigAlign);
+  State.addLoc(CCValAssign::getMem(ValNo, ValVT, Offset, LocVT, LocInfo));
+  return false;
+}
+
 #define GET_CALLING_CONV_IMPL
 #include "MipsGenCallingConv.inc"
 
@@ -5090,7 +5163,7 @@ void MipsTargetLowering::HandleByVal(CCState *State, unsigned &Size,
     ArrayRef<MCPhysReg> IntArgRegs = ABI.GetByValArgRegs();
     // FIXME: The O32 case actually describes no shadow registers.
     const MCPhysReg *ShadowRegs =
-        ABI.IsO32() ? IntArgRegs.data() : Mips64DPRegs;
+        ABI.IsO32() || ABI.IsEABI() ? IntArgRegs.data() : Mips64DPRegs;
 
     // We used to check the size as well but we can't do that anymore since
     // CCState::HandleByVal() rounds up the size after calling this function.

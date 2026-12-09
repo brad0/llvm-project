@@ -280,6 +280,13 @@ static bool CC_MipsO32_FP64(unsigned ValNo, MVT ValVT, MVT LocVT,
   llvm_unreachable("should not be called");
 }
 
+// FastISel is only used for O32.
+static bool CC_MipsEABI(unsigned ValNo, MVT ValVT, MVT LocVT,
+                        CCValAssign::LocInfo LocInfo, ISD::ArgFlagsTy ArgFlags,
+                        Type *OrigTy, CCState &State) {
+  llvm_unreachable("should not be called");
+}
+
 #define GET_CALLING_CONV_IMPL
 #include "MipsGenCallingConv.inc"
 

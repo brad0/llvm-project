@@ -2,6 +2,8 @@
 # RUN:   FileCheck %s --check-prefixes=CHECK,O32
 # RUN: llvm-mc %s -triple=mips-unknown-linux -show-encoding -mcpu=mips32r6 | \
 # RUN:   FileCheck %s --check-prefixes=CHECK,O32
+# RUN: llvm-mc %s -triple=mips-unknown-elf -show-encoding -mcpu=mips32r2 \
+# RUN:   -target-abi=eabi | FileCheck %s --check-prefixes=CHECK,O32
 # RUN: llvm-mc %s -triple=mips64-unknown-linux -show-encoding -mcpu=mips64r2 -target-abi=n32 | \
 # RUN:   FileCheck %s --check-prefixes=CHECK,N32
 # RUN: llvm-mc %s -triple=mips64-unknown-linux -show-encoding -mcpu=mips64r6 -target-abi=n32 | \

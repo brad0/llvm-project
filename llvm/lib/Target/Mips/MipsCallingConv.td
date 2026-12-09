@@ -133,6 +133,26 @@ def RetCC_NanoMipsP32 : CallingConv<[
 ]>;
 
 //===----------------------------------------------------------------------===//
+// Mips EABI Calling Convention
+//===----------------------------------------------------------------------===//
+
+// Only the 32-bit EABI with single-float or soft-float is supported. The rules
+// for argument passing are defined in MipsISelLowering.cpp, as 64-bit values
+// must start in an even-numbered GPR.
+def CC_MipsEABI : CustomCallingConv;
+
+def RetCC_MipsEABI : CallingConv<[
+  // Promote i1/i8/i16 return values to i32.
+  CCIfType<[i1, i8, i16], CCPromoteToType<i32>>,
+
+  // i32 are returned in $v0 and $v1. Anything larger is returned in memory.
+  CCIfType<[i32], CCAssignToReg<[R2, R3]>>,
+
+  // f32 are returned in $f0 and $f1.
+  CCIfType<[f32], CCAssignToReg<[F0, F1]>>
+]>;
+
+//===----------------------------------------------------------------------===//
 // Mips N32/64 Calling Convention
 //===----------------------------------------------------------------------===//
 
@@ -303,6 +323,7 @@ def CC_Mips_FastCC : CallingConv<[
   CCIfType<[i32, f32], CCAssignToStack<4, 4>>,
 
   CCIfSubtarget<"isABI_O32()", CCDelegateTo<CC_MipsO32_FastCC>>,
+  CCIfSubtarget<"isABI_EABI()", CCDelegateTo<CC_MipsO32_FastCC>>,
   CCIfSubtarget<"isABI_P32()", CCDelegateTo<CC_NanoMipsP32>>,
   CCDelegateTo<CC_MipsN_FastCC>
 ]>;
@@ -315,13 +336,17 @@ def RetCC_Mips : CallingConv<[
   CCIfSubtarget<"isABI_N32()", CCDelegateTo<RetCC_MipsN>>,
   CCIfSubtarget<"isABI_N64()", CCDelegateTo<RetCC_MipsN>>,
   CCIfSubtarget<"isABI_P32()", CCDelegateTo<RetCC_NanoMipsP32>>,
-  // nanoMIPS cannot fall back to O32 for return values using more than 2 regs.
-  CCIfSubtargetNot<"isABI_P32()", CCDelegateTo<RetCC_MipsO32>>,
+  CCIfSubtarget<"isABI_EABI()", CCDelegateTo<RetCC_MipsEABI>>,
+  // nanoMIPS and the EABI cannot fall back to O32 for return values using
+  // more than 2 regs.
+  CCIfSubtargetNot<"isABI_P32()",
+      CCIfSubtargetNot<"isABI_EABI()", CCDelegateTo<RetCC_MipsO32>>>,
 ]>;
 
 def CC_Mips_ByVal : CallingConv<[
   CCIfSubtarget<"isABI_O32()", CCIfByVal<CCPassByVal<4, 4>>>,
   CCIfSubtarget<"isABI_P32()", CCIfByVal<CCPassByVal<4, 4>>>,
+  CCIfSubtarget<"isABI_EABI()", CCIfByVal<CCPassByVal<4, 4>>>,
   CCIfByVal<CCPassByVal<8, 8>>
 ]>;
 
@@ -358,6 +383,8 @@ def CC_Mips_FixedArg : CallingConv<[
   CCIfSubtarget<"isABI_P32()", CCDelegateTo<CC_NanoMipsP32>>,
   CCIfCC<"CallingConv::Fast", CCDelegateTo<CC_Mips_FastCC>>,
 
+  CCIfSubtarget<"isABI_EABI()", CCDelegateTo<CC_MipsEABI>>,
+
   CCIfSubtarget<"isABI_O32()", CCIfSubtargetNot<"isGP64bit()", CCDelegateTo<CC_MipsO32_FP>>>,
   CCDelegateTo<CC_MipsN>
 ]>;
@@ -367,6 +394,8 @@ def CC_Mips_VarArg : CallingConv<[
 
   CCIfSubtarget<"isABI_O32()", CCDelegateTo<CC_MipsO32_FP>>,
   CCIfSubtarget<"isABI_P32()", CCDelegateTo<CC_NanoMipsP32>>,
+  // The EABI passes variable arguments the same way as fixed ones.
+  CCIfSubtarget<"isABI_EABI()", CCDelegateTo<CC_MipsEABI>>,
   CCDelegateTo<CC_MipsN_VarArg>
 ]>;
 

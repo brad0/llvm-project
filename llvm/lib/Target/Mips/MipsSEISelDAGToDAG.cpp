@@ -122,7 +122,7 @@ bool MipsSEDAGToDAGISel::replaceUsesWithZeroReg(MachineRegisterInfo *MRI,
 void MipsSEDAGToDAGISel::emitMCountABI(MachineInstr &MI, MachineBasicBlock &MBB,
                                        MachineFunction &MF) {
   MachineInstrBuilder MIB(MF, &MI);
-  if (!Subtarget->isABI_O32()) { // N32, N64
+  if (!Subtarget->isABI_O32() && !Subtarget->isABI_EABI()) { // N32, N64
     // Save current return address.
     BuildMI(MBB, &MI, MI.getDebugLoc(), TII->get(Mips::OR64))
         .addDef(Mips::R1_64)
@@ -130,7 +130,7 @@ void MipsSEDAGToDAGISel::emitMCountABI(MachineInstr &MI, MachineBasicBlock &MBB,
         .addUse(Mips::R0_64);
     // Stops instruction above from being removed later on.
     MIB.addUse(Mips::R1_64, RegState::Implicit);
-  } else {  // O32
+  } else { // O32, EABI
     // Save current return address.
     BuildMI(MBB, &MI, MI.getDebugLoc(), TII->get(Mips::OR))
         .addDef(Mips::R1)

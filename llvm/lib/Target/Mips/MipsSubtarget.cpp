@@ -78,12 +78,30 @@ MipsSubtarget::MipsSubtarget(const Triple &TT, StringRef CPU, StringRef FS,
   if (MipsArchVersion == Mips5)
     report_fatal_error("Code generation for MIPS-V is not implemented", false);
 
+  // Only the 32-bit form of the EABI is implemented, on 32-bit targets, and
+  // only for single-float and soft-float. The hard double-float form uses a
+  // different va_list.
+  if (isABI_EABI()) {
+    if (TT.isMIPS64() || isGP64bit())
+      report_fatal_error("the EABI is only supported for 32-bit MIPS", false);
+    if (!useSoftFloat() && !isSingleFloat())
+      report_fatal_error(
+          "the EABI is only supported with single-float or soft-float", false);
+    if (inMips16Mode() || inMicroMipsMode())
+      report_fatal_error("MIPS16 and microMIPS are not supported with the EABI",
+                         false);
+    if (TM.isPositionIndependent())
+      report_fatal_error(
+          "position-independent code is not supported with the EABI", false);
+  }
+
   // nanoMIPS is 32-bit architecture and always uses the P32 ABI.
-  // Other MIPS 32-bit architectures supports only O32 ABI.
+  // Other MIPS 32-bit architectures support only the O32 ABI and the EABI.
   // 64-bit MIPS architectures supports all ABIs except P32.
   const bool IsValidArchABI =
       (hasNanoMips() && isABI_P32()) ||
-      (!hasNanoMips() && ((!isGP64bit() && isABI_O32()) || isGP64bit()));
+      (!hasNanoMips() &&
+       ((!isGP64bit() && (isABI_O32() || isABI_EABI())) || isGP64bit()));
 
   if (!IsValidArchABI)
     report_fatal_error("Invalid Arch & ABI pair.", false);
@@ -100,6 +118,9 @@ MipsSubtarget::MipsSubtarget(const Triple &TT, StringRef CPU, StringRef FS,
 
   if (IsFPXX && (isABI_N32() || isABI_N64()))
     report_fatal_error("FPXX is not permitted for the N32/N64 ABI's.", false);
+
+  if (IsFPXX && isABI_EABI())
+    report_fatal_error("FPXX is not permitted for the EABI.", false);
 
   if (hasMips64r6() && InMicroMipsMode)
     report_fatal_error("microMIPS64R6 is not supported", false);
@@ -143,6 +164,10 @@ MipsSubtarget::MipsSubtarget(const Triple &TT, StringRef CPU, StringRef FS,
     report_fatal_error("position-independent code requires '-mabicalls'");
 
   if (isABI_N64() && !TM.isPositionIndependent() && !hasSym32())
+    NoABICalls = true;
+
+  // The EABI does not use SVR4 abicalls.
+  if (isABI_EABI())
     NoABICalls = true;
 
   // Set UseSmallSection.
@@ -296,7 +321,7 @@ MipsSubtarget::initializeSubtargetDependencies(StringRef CPU, StringRef FS,
   else if (isABI_N32() || isABI_N64() || isABI_P32())
     stackAlignment = Align(16);
   else {
-    assert(isABI_O32() && "Unknown ABI for stack alignment!");
+    assert((isABI_O32() || isABI_EABI()) && "Unknown ABI for stack alignment!");
     stackAlignment = Align(8);
   }
 
@@ -321,6 +346,7 @@ bool MipsSubtarget::isABI_N64() const { return getABI().IsN64(); }
 bool MipsSubtarget::isABI_N32() const { return getABI().IsN32(); }
 bool MipsSubtarget::isABI_O32() const { return getABI().IsO32(); }
 bool MipsSubtarget::isABI_P32() const { return getABI().IsP32(); }
+bool MipsSubtarget::isABI_EABI() const { return getABI().IsEABI(); }
 
 const SelectionDAGTargetInfo *MipsSubtarget::getSelectionDAGInfo() const {
   return TSInfo.get();

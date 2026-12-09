@@ -392,6 +392,8 @@ static const char *getABIString(const MipsABIInfo &ABI) {
   case MipsABIInfo::ABI::N64:  return "abi64";
   case MipsABIInfo::ABI::P32:
     return "abiP32";
+  case MipsABIInfo::ABI::EABI:
+    return "eabi32";
   default: llvm_unreachable("Unknown Mips ABI");
   }
 }
@@ -743,6 +745,12 @@ void MipsAsmPrinter::emitStartOfAsmFile(Module &M) {
     std::string SectionName = std::string(".mdebug.") + getABIString(ABI);
     OutStreamer->switchSection(
         OutContext.getELFSection(SectionName, ELF::SHT_PROGBITS, 0));
+
+    // There is no ELF header flag to say whether an EABI object uses 32-bit
+    // or 64-bit longs, so GCC records it with a section name.
+    if (ABI.IsEABI())
+      OutStreamer->switchSection(OutContext.getELFSection(
+          ".gcc_compiled_long32", ELF::SHT_PROGBITS, 0));
 
     // NaN: At the moment we only support:
     // 1. .nan legacy (default)

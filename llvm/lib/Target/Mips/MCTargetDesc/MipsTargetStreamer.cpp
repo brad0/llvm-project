@@ -1026,6 +1026,8 @@ void MipsTargetELFStreamer::finish() {
     EFlags |= ELF::EF_MIPS_ABI2;
   else if (getABI().IsP32())
     EFlags |= ELF::EF_NANOMIPS_ABI_P32;
+  else if (getABI().IsEABI())
+    EFlags |= ELF::EF_MIPS_ABI_EABI32;
 
   if (Features[Mips::FeatureGP64Bit]) {
     if (getABI().IsO32())
@@ -1035,8 +1037,8 @@ void MipsTargetELFStreamer::finish() {
 
   if (!isNanoMipsEnabled()) {
     // -mplt is not implemented but we should act as if it was
-    // given.
-    if (!Features[Mips::FeatureNoABICalls])
+    // given. The EABI never uses abicalls.
+    if (!Features[Mips::FeatureNoABICalls] && !getABI().IsEABI())
       EFlags |= ELF::EF_MIPS_CPIC;
     if (Pic)
       EFlags |= ELF::EF_MIPS_PIC | ELF::EF_MIPS_CPIC;

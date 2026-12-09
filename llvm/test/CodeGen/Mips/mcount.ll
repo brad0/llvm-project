@@ -12,6 +12,8 @@
 ; RUN:   < %s | FileCheck %s -check-prefix=MIPS32-MM
 ; RUN: llc -mtriple=mips-elf -verify-machineinstrs -relocation-model=pic -mattr=+micromips \
 ; RUN:   < %s | FileCheck %s -check-prefix=MIPS32-MM-PIC
+; RUN: llc -mtriple=mips-elf -verify-machineinstrs -target-abi eabi \
+; RUN:   -mattr=+soft-float < %s | FileCheck %s -check-prefix=MIPS32-EABI
 
 ; Test that checks ABI for _mcount calls.
 
@@ -114,6 +116,19 @@ define void @foo() {
 ; MIPS32-MM-PIC-NEXT:    lw $ra, 20($sp) # 4-byte Folded Reload
 ; MIPS32-MM-PIC-NEXT:    jr $ra
 ; MIPS32-MM-PIC-NEXT:    addiu $sp, $sp, 24
+;
+; MIPS32-EABI-LABEL: foo:
+; MIPS32-EABI:       # %bb.0: # %entry
+; MIPS32-EABI-NEXT:    addiu $sp, $sp, -8
+; MIPS32-EABI-NEXT:    .cfi_def_cfa_offset 8
+; MIPS32-EABI-NEXT:    sw $ra, 4($sp) # 4-byte Folded Spill
+; MIPS32-EABI-NEXT:    .cfi_offset 31, -4
+; MIPS32-EABI-NEXT:    move $1, $ra
+; MIPS32-EABI-NEXT:    jal _mcount
+; MIPS32-EABI-NEXT:    addiu $sp, $sp, -8
+; MIPS32-EABI-NEXT:    lw $ra, 4($sp) # 4-byte Folded Reload
+; MIPS32-EABI-NEXT:    jr $ra
+; MIPS32-EABI-NEXT:    addiu $sp, $sp, 8
 entry:
   call void @_mcount()
   ret void

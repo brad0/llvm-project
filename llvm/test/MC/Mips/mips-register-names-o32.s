@@ -1,6 +1,9 @@
 # RUN: llvm-mc %s -triple=mips-unknown-freebsd -show-encoding | FileCheck %s
+# RUN: llvm-mc %s -triple=mips-unknown-elf -target-abi eabi -show-encoding \
+# RUN:   | FileCheck %s
 
 # Check that the register names are mapped to their correct numbers for o32
+# and the EABI, which uses the same names.
 # Second byte of addiu with $zero at rt contains the number of the source
 # register.
 
