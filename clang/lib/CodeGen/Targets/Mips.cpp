@@ -20,6 +20,9 @@ using namespace clang::CodeGen;
 namespace {
 class MipsABIInfo : public ABIInfo {
   bool IsO32;
+  // The 32-bit EABI (GCC's -mabi=eabi). This also sets IsO32, as the EABI
+  // shares its type sizes, slot sizes and stack alignment.
+  bool IsEABI;
   const unsigned MinABIStackAlignInBytes, StackAlignInBytes;
   void CoerceToIntArgs(uint64_t TySize,
                        SmallVectorImpl<llvm::Type *> &ArgList) const;
@@ -39,10 +42,17 @@ class MipsABIInfo : public ABIInfo {
 
   ABIArgInfo classifyComplexReturnType(QualType RetTy, uint64_t Size) const;
 
+  QualType getEABIScalarModeType(QualType Ty) const;
+  bool gccForcesBLKMode(QualType Ty) const;
+  bool isEABIPassedByReference(QualType Ty) const;
+  ABIArgInfo classifyArgumentTypeEABI(QualType Ty, bool IsNamedArg) const;
+  ABIArgInfo classifyReturnTypeEABI(QualType RetTy) const;
+
 public:
-  MipsABIInfo(CodeGenTypes &CGT, bool _IsO32) :
-    ABIInfo(CGT), IsO32(_IsO32), MinABIStackAlignInBytes(IsO32 ? 4 : 8),
-    StackAlignInBytes(IsO32 ? 8 : 16) {}
+  MipsABIInfo(CodeGenTypes &CGT, bool _IsO32, bool _IsEABI)
+      : ABIInfo(CGT), IsO32(_IsO32 || _IsEABI), IsEABI(_IsEABI),
+        MinABIStackAlignInBytes(IsO32 ? 4 : 8),
+        StackAlignInBytes(IsO32 ? 8 : 16) {}
 
   ABIArgInfo classifyReturnType(QualType RetTy) const;
   ABIArgInfo classifyArgumentType(QualType RetTy, uint64_t &Offset,
@@ -56,8 +66,8 @@ public:
 class MIPSTargetCodeGenInfo : public TargetCodeGenInfo {
   unsigned SizeOfUnwindException;
 public:
-  MIPSTargetCodeGenInfo(CodeGenTypes &CGT, bool IsO32)
-      : TargetCodeGenInfo(std::make_unique<MipsABIInfo>(CGT, IsO32)),
+  MIPSTargetCodeGenInfo(CodeGenTypes &CGT, bool IsO32, bool IsEABI = false)
+      : TargetCodeGenInfo(std::make_unique<MipsABIInfo>(CGT, IsO32, IsEABI)),
         SizeOfUnwindException(IsO32 ? 24 : 32) {}
 
   int getDwarfEHStackPointer(CodeGen::CodeGenModule &CGM) const override {
@@ -228,8 +238,173 @@ llvm::Type *MipsABIInfo::getPaddingType(uint64_t OrigOffset,
   return llvm::IntegerType::get(getVMContext(), (Offset - OrigOffset) * 8);
 }
 
+// GCC's EABI decides how to pass and return a value from its machine mode
+// rather than its type. For example, "struct { float f; }" has the same mode
+// as float and is passed in the same way. The following helpers follow GCC's
+// compute_record_mode() and mode_for_array().
+//
+// If Ty has the mode of a scalar, return the type of that scalar. A struct
+// has the mode of a field that is as large as the struct itself, provided
+// that the struct is at least as aligned as that mode. A one-element array
+// has the mode of its element. Unions and other aggregates only get integer
+// modes made up from their size, so return a null type for them.
+QualType MipsABIInfo::getEABIScalarModeType(QualType Ty) const {
+  ASTContext &Context = getContext();
+  while (true) {
+    if (const ConstantArrayType *AT = Context.getAsConstantArrayType(Ty)) {
+      if (AT->getZExtSize() != 1)
+        return QualType();
+      Ty = AT->getElementType();
+      continue;
+    }
+
+    const RecordType *RT = Ty->getAsCanonical<RecordType>();
+    if (!RT)
+      break;
+    const RecordDecl *RD = RT->getDecl()->getDefinitionOrSelf();
+    if (RD->isUnion() || RD->hasFlexibleArrayMember())
+      return QualType();
+
+    // Find the only field, or base, that is not empty.
+    QualType Member;
+    if (const auto *CXXRD = dyn_cast<CXXRecordDecl>(RD)) {
+      for (const CXXBaseSpecifier &Base : CXXRD->bases()) {
+        if (isEmptyRecord(Context, Base.getType(), true))
+          continue;
+        if (!Member.isNull())
+          return QualType();
+        Member = Base.getType();
+      }
+    }
+    for (const FieldDecl *FD : RD->fields()) {
+      if (isEmptyField(Context, FD, true))
+        continue;
+      // A bit-field never has the mode of a floating-point scalar.
+      if (!Member.isNull() || FD->isBitField())
+        return QualType();
+      Member = FD->getType();
+    }
+
+    if (Member.isNull() ||
+        Context.getTypeSize(Member) != Context.getTypeSize(Ty) ||
+        Context.getTypeAlign(Ty) < Context.getTypeAlign(Member))
+      return QualType();
+    Ty = Member;
+  }
+
+  if (Ty->isAggregateType() && !Ty->isAnyComplexType())
+    return QualType();
+  return Ty;
+}
+
+// Return true if GCC gives Ty BLKmode in a way that also forces BLKmode on
+// any aggregate that contains it. That is, when there is no integer mode of
+// its size, or when one of its members forces BLKmode.
+bool MipsABIInfo::gccForcesBLKMode(QualType Ty) const {
+  ASTContext &Context = getContext();
+  uint64_t Size = Context.getTypeSize(Ty);
+  if (Size == 0 || !isAggregateTypeForABI(Ty))
+    return false;
+  if (Size != 8 && Size != 16 && Size != 32 && Size != 64)
+    return true;
+
+  const RecordType *RT = Ty->getAsCanonical<RecordType>();
+  if (!RT)
+    return false;
+  const RecordDecl *RD = RT->getDecl()->getDefinitionOrSelf();
+  if (const auto *CXXRD = dyn_cast<CXXRecordDecl>(RD))
+    for (const CXXBaseSpecifier &Base : CXXRD->bases())
+      if (gccForcesBLKMode(Base.getType()))
+        return true;
+  for (const FieldDecl *FD : RD->fields())
+    if (!FD->isBitField() && gccForcesBLKMode(FD->getType()))
+      return true;
+  return false;
+}
+
+// The EABI passes values that are larger than a word by reference, unless
+// they have the mode of a 64-bit integer or double.
+bool MipsABIInfo::isEABIPassedByReference(QualType Ty) const {
+  ASTContext &Context = getContext();
+  uint64_t Size = Context.getTypeSize(Ty);
+  if (Size <= 32)
+    return false;
+  if (Size != 64)
+    return true;
+
+  QualType ScalarTy = getEABIScalarModeType(Ty);
+  if (!ScalarTy.isNull()) {
+    // A vector of integers without hardware support has the integer mode of
+    // its size. A vector of floats gets BLKmode instead.
+    if (const auto *VT = ScalarTy->getAs<VectorType>())
+      return !VT->getElementType()->isIntegerType();
+    return ScalarTy->isAnyComplexType();
+  }
+
+  // Otherwise, the aggregate gets an integer mode of its size if it is
+  // aligned enough for one. Complex values have complex modes.
+  return Ty->isAnyComplexType() || Context.getTypeAlign(Ty) < 64 ||
+         gccForcesBLKMode(Ty);
+}
+
+ABIArgInfo MipsABIInfo::classifyArgumentTypeEABI(QualType Ty,
+                                                 bool IsNamedArg) const {
+  ASTContext &Context = getContext();
+  Ty = useFirstFieldIfTransparentUnion(Ty);
+  uint64_t TySize = Context.getTypeSize(Ty);
+
+  if (isAggregateTypeForABI(Ty) || Ty->isVectorType() ||
+      Ty->isAnyComplexType()) {
+    // Empty aggregates are not passed.
+    if (TySize == 0)
+      return ABIArgInfo::getIgnore();
+
+    if (CGCXXABI::RecordArgABI RAA = getRecordArgABI(Ty, getCXXABI()))
+      return getNaturalAlignIndirect(Ty, getDataLayout().getAllocaAddrSpace(),
+                                     RAA == CGCXXABI::RAA_DirectInMemory);
+
+    // Values larger than a word are passed by reference. The callee makes a
+    // copy for a named argument, and the caller does for a variable one.
+    if (isEABIPassedByReference(Ty)) {
+      unsigned AddrSpace = getDataLayout().getAllocaAddrSpace();
+      if (IsNamedArg)
+        return ABIArgInfo::getIndirectAliased(Context.getTypeAlignInChars(Ty),
+                                              AddrSpace);
+      return getNaturalAlignIndirect(Ty, AddrSpace, /*ByVal=*/false);
+    }
+
+    // A value with the mode of a float is passed like a float.
+    QualType ScalarTy = getEABIScalarModeType(Ty);
+    if (!ScalarTy.isNull() &&
+        ScalarTy->isSpecificBuiltinType(BuiltinType::Float))
+      return ABIArgInfo::getDirect(CGT.ConvertType(ScalarTy));
+
+    // Anything else is passed like an integer of the same size, in GPRs.
+    return ABIArgInfo::getDirect(
+        llvm::IntegerType::get(getVMContext(), TySize));
+  }
+
+  // Treat an enum type as its underlying type.
+  if (const auto *ED = Ty->getAsEnumDecl())
+    Ty = ED->getIntegerType();
+
+  // Make sure we pass indirectly things that are too large.
+  if (const auto *EIT = Ty->getAs<BitIntType>())
+    if (EIT->getNumBits() > 64)
+      return getNaturalAlignIndirect(Ty, getDataLayout().getAllocaAddrSpace());
+
+  // All integral types are promoted to the GPR width.
+  if (Ty->isIntegralOrEnumerationType())
+    return extendType(Ty);
+
+  return ABIArgInfo::getDirect();
+}
+
 ABIArgInfo MipsABIInfo::classifyArgumentType(QualType Ty, uint64_t &Offset,
                                              bool IsNamedArg) const {
+  if (IsEABI)
+    return classifyArgumentTypeEABI(Ty, IsNamedArg);
+
   Ty = useFirstFieldIfTransparentUnion(Ty);
 
   uint64_t OrigOffset = Offset;
@@ -370,7 +545,60 @@ ABIArgInfo MipsABIInfo::classifyComplexReturnType(QualType RetTy,
   return ABIArgInfo::getDirect(llvm::IntegerType::get(getVMContext(), Size));
 }
 
+// The EABI returns values of up to two words in registers. As for
+// arguments, the register class depends on the mode of the value, so a value
+// with the mode of a float, or of a complex float, is returned in $f0 (and
+// $f1).
+ABIArgInfo MipsABIInfo::classifyReturnTypeEABI(QualType RetTy) const {
+  uint64_t Size = getContext().getTypeSize(RetTy);
+
+  if (RetTy->isVoidType())
+    return ABIArgInfo::getIgnore();
+
+  if (isAggregateTypeForABI(RetTy) || RetTy->isVectorType() ||
+      RetTy->isAnyComplexType()) {
+    if (Size == 0)
+      return ABIArgInfo::getIgnore();
+    if (Size > 64)
+      return getNaturalAlignIndirect(RetTy,
+                                     getDataLayout().getAllocaAddrSpace());
+
+    QualType ScalarTy = getEABIScalarModeType(RetTy);
+    if (!ScalarTy.isNull()) {
+      if (ScalarTy->isSpecificBuiltinType(BuiltinType::Float))
+        return ABIArgInfo::getDirect(CGT.ConvertType(ScalarTy));
+      if (const auto *CT = ScalarTy->getAs<ComplexType>()) {
+        if (CT->getElementType()->isSpecificBuiltinType(BuiltinType::Float))
+          return ABIArgInfo::getDirect(CGT.ConvertType(ScalarTy));
+        if (RetTy->isAnyComplexType())
+          return classifyComplexReturnType(RetTy, Size);
+      }
+    }
+
+    // Anything else is returned like an integer of the same size, in GPRs.
+    return ABIArgInfo::getDirect(llvm::IntegerType::get(getVMContext(), Size));
+  }
+
+  // Treat an enum type as its underlying type.
+  if (const auto *ED = RetTy->getAsEnumDecl())
+    RetTy = ED->getIntegerType();
+
+  // Make sure we pass indirectly things that are too large.
+  if (const auto *EIT = RetTy->getAs<BitIntType>())
+    if (EIT->getNumBits() > 64)
+      return getNaturalAlignIndirect(RetTy,
+                                     getDataLayout().getAllocaAddrSpace());
+
+  if (isPromotableIntegerTypeForABI(RetTy))
+    return ABIArgInfo::getExtend(RetTy);
+
+  return ABIArgInfo::getDirect();
+}
+
 ABIArgInfo MipsABIInfo::classifyReturnType(QualType RetTy) const {
+  if (IsEABI)
+    return classifyReturnTypeEABI(RetTy);
+
   uint64_t Size = getContext().getTypeSize(RetTy);
 
   if (RetTy->isVoidType())
@@ -437,8 +665,9 @@ void MipsABIInfo::computeInfo(CGFunctionInfo &FI) const {
     bool IsNamedArg = ArgNo < FI.getNumRequiredArgs();
     I.info = classifyArgumentType(I.type, Offset, IsNamedArg);
 
-    // N32 and N64 always pass floating points in float registers.
-    if (!IsO32)
+    // N32 and N64 always pass floating points in float registers, and so does
+    // the EABI.
+    if (!IsO32 || IsEABI)
       continue;
 
     if (getContext().getTypeSize(I.type) == 0)
@@ -481,14 +710,24 @@ RValue MipsABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAListAddr,
   // MinABIStackAlignInBytes is the size of argument slots on the stack.
   CharUnits ArgSlotSize = CharUnits::fromQuantity(MinABIStackAlignInBytes);
 
-  // Vectors are passed like aggregates, so on big-endian targets a vector
-  // smaller than a slot is at the start of its slot rather than the end.
-  // Treat it as filling the slot so it is not right-adjusted.
-  if (Ty->isVectorType() && TyInfo.Width < ArgSlotSize)
+  // The EABI passes large values by reference, and pads every value smaller
+  // than a slot downward, which right-adjusts it on big-endian targets.
+  bool IsIndirect = false;
+  bool ForceRightAdjust = false;
+  if (IsEABI) {
+    IsIndirect =
+        classifyArgumentTypeEABI(OrigTy, /*IsNamedArg=*/false).isIndirect();
+    ForceRightAdjust = true;
+  } else if (Ty->isVectorType() && TyInfo.Width < ArgSlotSize) {
+    // Vectors are passed like aggregates, so on big-endian targets a vector
+    // smaller than a slot is at the start of its slot rather than the end.
+    // Treat it as filling the slot so it is not right-adjusted.
     TyInfo.Width = ArgSlotSize;
+  }
 
-  RValue Res = emitVoidPtrVAArg(CGF, VAListAddr, Ty, /*indirect*/ false, TyInfo,
-                                ArgSlotSize, /*AllowHigherAlign*/ true, Slot);
+  RValue Res =
+      emitVoidPtrVAArg(CGF, VAListAddr, Ty, IsIndirect, TyInfo, ArgSlotSize,
+                       /*AllowHigherAlign=*/true, Slot, ForceRightAdjust);
 
   // If there was a promotion, "unpromote".
   // TODO: can we just use a pointer into a subset of the original slot?
@@ -548,7 +787,9 @@ MIPSTargetCodeGenInfo::initDwarfEHRegSizeTable(CodeGen::CodeGenFunction &CGF,
 
 std::unique_ptr<TargetCodeGenInfo>
 CodeGen::createMIPSTargetCodeGenInfo(CodeGenModule &CGM, bool IsOS32) {
-  return std::make_unique<MIPSTargetCodeGenInfo>(CGM.getTypes(), IsOS32);
+  bool IsEABI = CGM.getTarget().getABI() == "eabi";
+  return std::make_unique<MIPSTargetCodeGenInfo>(CGM.getTypes(), IsOS32,
+                                                 IsEABI);
 }
 
 std::unique_ptr<TargetCodeGenInfo>
