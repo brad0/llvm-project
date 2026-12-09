@@ -6,6 +6,8 @@
 
   define void @fabs_f32() {entry: ret void}
   define void @fabs_f64() {entry: ret void}
+  define void @fabs_f32_nnan() {entry: ret void}
+  define void @fabs_f64_nnan() {entry: ret void}
 
 ...
 ---
@@ -88,6 +90,78 @@ body:             |
     ; ABS2008-NEXT: RetRA implicit $d0
     %0:_(s64) = COPY $d6
     %1:_(s64) = G_FABS %0
+    $d0 = COPY %1(s64)
+    RetRA implicit $d0
+
+...
+---
+name:            fabs_f32_nnan
+alignment:       4
+body:             |
+  bb.1.entry:
+    liveins: $f12
+
+    ; FP32-LABEL: name: fabs_f32_nnan
+    ; FP32: liveins: $f12
+    ; FP32-NEXT: {{  $}}
+    ; FP32-NEXT: [[COPY:%[0-9]+]]:_(s32) = COPY $f12
+    ; FP32-NEXT: [[FABS:%[0-9]+]]:_(s32) = nnan G_FABS [[COPY]]
+    ; FP32-NEXT: $f0 = COPY [[FABS]](s32)
+    ; FP32-NEXT: RetRA implicit $f0
+    ;
+    ; FP64-LABEL: name: fabs_f32_nnan
+    ; FP64: liveins: $f12
+    ; FP64-NEXT: {{  $}}
+    ; FP64-NEXT: [[COPY:%[0-9]+]]:_(s32) = COPY $f12
+    ; FP64-NEXT: [[FABS:%[0-9]+]]:_(s32) = nnan G_FABS [[COPY]]
+    ; FP64-NEXT: $f0 = COPY [[FABS]](s32)
+    ; FP64-NEXT: RetRA implicit $f0
+    ;
+    ; ABS2008-LABEL: name: fabs_f32_nnan
+    ; ABS2008: liveins: $f12
+    ; ABS2008-NEXT: {{  $}}
+    ; ABS2008-NEXT: [[COPY:%[0-9]+]]:_(s32) = COPY $f12
+    ; ABS2008-NEXT: [[FABS:%[0-9]+]]:_(s32) = nnan G_FABS [[COPY]]
+    ; ABS2008-NEXT: $f0 = COPY [[FABS]](s32)
+    ; ABS2008-NEXT: RetRA implicit $f0
+    %0:_(s32) = COPY $f12
+    %1:_(s32) = nnan G_FABS %0
+    $f0 = COPY %1(s32)
+    RetRA implicit $f0
+
+...
+---
+name:            fabs_f64_nnan
+alignment:       4
+body:             |
+  bb.1.entry:
+    liveins: $d6
+
+    ; FP32-LABEL: name: fabs_f64_nnan
+    ; FP32: liveins: $d6
+    ; FP32-NEXT: {{  $}}
+    ; FP32-NEXT: [[COPY:%[0-9]+]]:_(s64) = COPY $d6
+    ; FP32-NEXT: [[FABS:%[0-9]+]]:_(s64) = nnan G_FABS [[COPY]]
+    ; FP32-NEXT: $d0 = COPY [[FABS]](s64)
+    ; FP32-NEXT: RetRA implicit $d0
+    ;
+    ; FP64-LABEL: name: fabs_f64_nnan
+    ; FP64: liveins: $d6
+    ; FP64-NEXT: {{  $}}
+    ; FP64-NEXT: [[COPY:%[0-9]+]]:_(s64) = COPY $d6
+    ; FP64-NEXT: [[FABS:%[0-9]+]]:_(s64) = nnan G_FABS [[COPY]]
+    ; FP64-NEXT: $d0 = COPY [[FABS]](s64)
+    ; FP64-NEXT: RetRA implicit $d0
+    ;
+    ; ABS2008-LABEL: name: fabs_f64_nnan
+    ; ABS2008: liveins: $d6
+    ; ABS2008-NEXT: {{  $}}
+    ; ABS2008-NEXT: [[COPY:%[0-9]+]]:_(s64) = COPY $d6
+    ; ABS2008-NEXT: [[FABS:%[0-9]+]]:_(s64) = nnan G_FABS [[COPY]]
+    ; ABS2008-NEXT: $d0 = COPY [[FABS]](s64)
+    ; ABS2008-NEXT: RetRA implicit $d0
+    %0:_(s64) = COPY $d6
+    %1:_(s64) = nnan G_FABS %0
     $d0 = COPY %1(s64)
     RetRA implicit $d0
 

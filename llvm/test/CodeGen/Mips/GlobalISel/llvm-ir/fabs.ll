@@ -80,3 +80,49 @@ entry:
   %0 = call double @llvm.fabs.f64(double %a)
   ret double %0
 }
+
+define float @fabs_f32_nnan(float %a) {
+; FP32-LABEL: fabs_f32_nnan:
+; FP32:       # %bb.0: # %entry
+; FP32-NEXT:    abs.s $f0, $f12
+; FP32-NEXT:    jr $ra
+; FP32-NEXT:    nop
+;
+; FP64-LABEL: fabs_f32_nnan:
+; FP64:       # %bb.0: # %entry
+; FP64-NEXT:    abs.s $f0, $f12
+; FP64-NEXT:    jr $ra
+; FP64-NEXT:    nop
+;
+; ABS2008-LABEL: fabs_f32_nnan:
+; ABS2008:       # %bb.0: # %entry
+; ABS2008-NEXT:    abs.s $f0, $f12
+; ABS2008-NEXT:    jr $ra
+; ABS2008-NEXT:    nop
+entry:
+  %0 = call nnan float @llvm.fabs.f32(float %a)
+  ret float %0
+}
+
+define double @fabs_f64_nnan(double %a) {
+; FP32-LABEL: fabs_f64_nnan:
+; FP32:       # %bb.0: # %entry
+; FP32-NEXT:    abs.d $f0, $f12
+; FP32-NEXT:    jr $ra
+; FP32-NEXT:    nop
+;
+; FP64-LABEL: fabs_f64_nnan:
+; FP64:       # %bb.0: # %entry
+; FP64-NEXT:    abs.d $f0, $f12
+; FP64-NEXT:    jr $ra
+; FP64-NEXT:    nop
+;
+; ABS2008-LABEL: fabs_f64_nnan:
+; ABS2008:       # %bb.0: # %entry
+; ABS2008-NEXT:    abs.d $f0, $f12
+; ABS2008-NEXT:    jr $ra
+; ABS2008-NEXT:    nop
+entry:
+  %0 = call nnan double @llvm.fabs.f64(double %a)
+  ret double %0
+}

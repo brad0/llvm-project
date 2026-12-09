@@ -291,7 +291,7 @@ MipsLegalizerInfo::MipsLegalizerInfo(const MipsSubtarget &ST) {
 
   // Outside abs2008 mode, abs.fmt is arithmetic: it does not clear the sign
   // of a NaN and can raise an invalid operation exception. Clear the sign bit
-  // instead.
+  // instead, unless there are no NaNs.
   getActionDefinitionsBuilder(G_FABS)
       .legalIf([=, &ST](const LegalityQuery &Query) {
         if (ST.inAbs2008Mode() && CheckTyN(0, Query, {s32, s64}))
@@ -300,7 +300,7 @@ MipsLegalizerInfo::MipsLegalizerInfo(const MipsSubtarget &ST) {
           return true;
         return false;
       })
-      .lowerFor({s32, s64});
+      .customFor({s32, s64});
 
   getActionDefinitionsBuilder(G_FCMP)
       .legalFor({{s32, s32}, {s32, s64}})
@@ -458,6 +458,12 @@ bool MipsLegalizerInfo::legalizeCustom(
     MI.eraseFromParent();
     break;
   }
+  case G_FABS:
+    // Without NaNs, abs.fmt gives the same result in either mode, so keep
+    // G_FABS.
+    if (MI.getFlag(MachineInstr::FmNoNans))
+      return true;
+    return Helper.lowerFAbs(MI) == LegalizerHelper::Legalized;
   case G_UITOFP: {
     Register Dst = MI.getOperand(0).getReg();
     Register Src = MI.getOperand(1).getReg();
