@@ -81,6 +81,21 @@ void NativeThreadOpenBSD::SetStoppedByFork(lldb::pid_t child_pid,
   m_stop_info.details.fork.child_tid = child_tid;
 }
 
+void NativeThreadOpenBSD::SetStoppedByVFork(lldb::pid_t child_pid,
+                                            lldb::tid_t child_tid) {
+  SetStopped();
+  m_stop_info.reason = StopReason::eStopReasonVFork;
+  m_stop_info.signo = SIGTRAP;
+  m_stop_info.details.fork.child_pid = child_pid;
+  m_stop_info.details.fork.child_tid = child_tid;
+}
+
+void NativeThreadOpenBSD::SetStoppedByVForkDone() {
+  SetStopped();
+  m_stop_info.reason = StopReason::eStopReasonVForkDone;
+  m_stop_info.signo = SIGTRAP;
+}
+
 void NativeThreadOpenBSD::SetStoppedWithNoReason() {
   SetStopped();
   m_stop_info.reason = StopReason::eStopReasonNone;

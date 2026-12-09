@@ -108,8 +108,9 @@ private:
   lldb::tid_t m_step_tid = LLDB_INVALID_THREAD_ID;
   // Thread that reported the last stop.
   lldb::tid_t m_trapped_tid = LLDB_INVALID_THREAD_ID;
-  // The other process of the last fork seen. The kernel keeps reporting the
-  // last fork in the ptrace state until the next one.
+  // The last fork event seen and the other process it named. The kernel keeps
+  // reporting the last event in the ptrace state until the next one.
+  int m_last_fork_event = 0;
   ::pid_t m_last_fork_pid = 0;
 
   // Private Instance Methods
@@ -125,7 +126,9 @@ private:
   void MonitorSIGTRAP(lldb::pid_t pid);
   void MonitorSignal(lldb::pid_t pid, int signal);
   void MonitorExec();
-  void MonitorFork(::pid_t child_pid, NativeThreadOpenBSD &parent_thread);
+  void MonitorFork(::pid_t child_pid, bool is_vfork,
+                   NativeThreadOpenBSD &parent_thread);
+  void MonitorVForkDone(NativeThreadOpenBSD &parent_thread);
   bool IsSoftwareStepComplete(NativeThreadOpenBSD &thread);
   void RemoveStepBreakpoints();
 
@@ -135,8 +138,8 @@ private:
   Status Attach();
   Status RefreshThreads();
   lldb::tid_t GetTrappedThreadID();
-  ::pid_t GetForkedChildPID();
-  Status SetForkReporting(bool enable);
+  int GetForkEvent(::pid_t &other_pid);
+  Status SetForkReporting(Extension flags);
 };
 
 } // namespace process_openbsd
