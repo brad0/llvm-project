@@ -73,11 +73,15 @@ public:
 
   bool isIEEE754_2008Default() const { return ISARev == 6; }
 
+  // Whether the ABI uses 32-bit GPRs.
+  bool is32BitABI() const { return ABI == "o32" || ABI == "eabi"; }
+
   enum FPModeEnum getDefaultFPMode() const {
     if ((ISALevel == 32 && ISARev == 6) || ABI == "n32" || ABI == "n64" ||
         ABI == "64")
       return FP64;
-    else if (ISALevel == 1)
+    // FPXX is an O32 extension.
+    else if (ISALevel == 1 || ABI == "eabi")
       return FP32;
     else
       return FPXX;
@@ -105,6 +109,12 @@ public:
     }
     if (Name == "n64") {
       setN64ABITypes();
+      ABI = Name;
+      return true;
+    }
+    // Only the 32-bit EABI is supported. It uses the same types as O32.
+    if (Name == "eabi") {
+      setO32ABITypes();
       ABI = Name;
       return true;
     }
@@ -443,7 +453,8 @@ public:
         {{"gp"}, "$28"}, {{"sp", "$sp"}, "$29"}, {{"fp", "$fp"}, "$30"},
         {{"ra"}, "$31"}
     };
-    if (ABI == "o32")
+    // Like GNU as, the EABI uses the O32 register names.
+    if (is32BitABI())
       return llvm::ArrayRef(O32RegAliases);
     return llvm::ArrayRef(NewABIRegAliases);
   }

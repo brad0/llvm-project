@@ -1745,6 +1745,53 @@
 // MIPS-ARCH-64R2-O32-NOT:#define __mips64 {{.*}}
 // MIPS-ARCH-64R2-O32:#define __mips_isa_rev 2
 
+// The 32-bit EABI uses the same types as O32, and like GCC defines
+// __mips_eabi but no _MIPS_SIM value.
+//
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mipsel-none-none \
+// RUN:            -target-abi eabi -target-cpu mips32r2 \
+// RUN:            -target-feature +single-float -target-feature +noabicalls \
+// RUN:            < /dev/null \
+// RUN:   | FileCheck -match-full-lines %s \
+// RUN:       -check-prefixes MIPS-EABI,MIPS-EABI-SINGLE \
+// RUN:       --implicit-check-not=_MIPS_SIM --implicit-check-not=_ABIO32 \
+// RUN:       --implicit-check-not=__mips_o32 --implicit-check-not=__mips64 \
+// RUN:       --implicit-check-not=R4000 --implicit-check-not=__mips_abicalls
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips-none-none \
+// RUN:            -target-abi eabi -target-cpu mips2 \
+// RUN:            -target-feature +soft-float -target-feature +noabicalls \
+// RUN:            < /dev/null \
+// RUN:   | FileCheck -match-full-lines %s \
+// RUN:       -check-prefixes MIPS-EABI,MIPS-EABI-SOFT \
+// RUN:       --implicit-check-not=_MIPS_SIM --implicit-check-not=_ABIO32 \
+// RUN:       --implicit-check-not=__mips_o32 --implicit-check-not=__mips64 \
+// RUN:       --implicit-check-not=R4000 --implicit-check-not=__mips_abicalls \
+// RUN:       --implicit-check-not=__mips_isa_rev
+//
+// MIPS-EABI:#define R3000 1
+// MIPS-EABI-SINGLE:#define _MIPS_FPSET 32
+// MIPS-EABI-SOFT:#define _MIPS_FPSET 16
+// MIPS-EABI-SINGLE:#define _MIPS_ISA _MIPS_ISA_MIPS32
+// MIPS-EABI-SOFT:#define _MIPS_ISA _MIPS_ISA_MIPS2
+// MIPS-EABI:#define _MIPS_SPFPSET 32
+// MIPS-EABI:#define _MIPS_SZINT 32
+// MIPS-EABI:#define _MIPS_SZLONG 32
+// MIPS-EABI:#define _MIPS_SZPTR 32
+// MIPS-EABI:#define _R3000 1
+// MIPS-EABI:#define __LDBL_MANT_DIG__ 53
+// MIPS-EABI:#define __R3000 1
+// MIPS-EABI:#define __SIZEOF_LONG_DOUBLE__ 8
+// MIPS-EABI:#define __SIZEOF_LONG__ 4
+// MIPS-EABI:#define __SIZEOF_POINTER__ 4
+// MIPS-EABI-SINGLE:#define __mips 32
+// MIPS-EABI-SOFT:#define __mips 2
+// MIPS-EABI:#define __mips_eabi 1
+// MIPS-EABI:#define __mips_fpr 32
+// MIPS-EABI-SINGLE:#define __mips_hard_float 1
+// MIPS-EABI-SINGLE:#define __mips_isa_rev 2
+// MIPS-EABI-SINGLE:#define __mips_single_float 1
+// MIPS-EABI-SOFT:#define __mips_soft_float 1
+
 // Check MIPS float ABI macros
 //
 // RUN: %clang_cc1 -E -dM -ffreestanding \

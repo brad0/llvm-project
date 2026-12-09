@@ -115,7 +115,7 @@ void mips::getMipsCPUAndABI(const ArgList &Args, const llvm::Triple &Triple,
   if (CPUName.empty()) {
     // Deduce CPU name from ABI name.
     CPUName = llvm::StringSwitch<const char *>(ABIName)
-                  .Case("o32", DefMips32CPU)
+                  .Cases({"o32", "eabi"}, DefMips32CPU)
                   .Cases({"n32", "n64"}, DefMips64CPU)
                   .Default("");
   }
@@ -128,7 +128,7 @@ std::string mips::getMipsABILibSuffix(const ArgList &Args,
   StringRef CPUName, ABIName;
   tools::mips::getMipsCPUAndABI(Args, Triple, CPUName, ABIName);
   return llvm::StringSwitch<std::string>(ABIName)
-      .Case("o32", "")
+      .Cases({"o32", "eabi"}, "")
       .Case("n32", "32")
       .Case("n64", "64");
 }
@@ -257,6 +257,7 @@ void mips::getMIPSTargetFeatures(const Driver &D, const llvm::Triple &Triple,
   // For case (a) we need to add +noabicalls for N64.
 
   bool IsN64 = ABIName == "64";
+  bool IsEABI = ABIName == "eabi";
   bool IsPIC = false;
   bool NonPIC = false;
   bool HasNaN2008Opt = false;
@@ -282,12 +283,23 @@ void mips::getMIPSTargetFeatures(const Driver &D, const llvm::Triple &Triple,
   UseAbiCalls =
       !ABICallsArg || ABICallsArg->getOption().matches(options::OPT_mabicalls);
 
+  // The EABI does not support abicalls or position-independent code.
+  if (IsEABI) {
+    if (ABICallsArg && UseAbiCalls)
+      D.Diag(diag::err_drv_argument_not_allowed_with)
+          << ABICallsArg->getAsString(Args) << "-mabi=eabi";
+    if (IsPIC)
+      D.Diag(diag::err_drv_argument_not_allowed_with)
+          << LastPICArg->getAsString(Args) << "-mabi=eabi";
+    UseAbiCalls = false;
+  }
+
   if (IsN64 && NonPIC && (!ABICallsArg || UseAbiCalls)) {
     D.Diag(diag::warn_drv_unsupported_pic_with_mabicalls)
         << LastPICArg->getAsString(Args) << (!ABICallsArg ? 0 : 1);
   }
 
-  if (ABICallsArg && !UseAbiCalls && IsPIC) {
+  if (ABICallsArg && !UseAbiCalls && IsPIC && !IsEABI) {
     D.Diag(diag::err_drv_unsupported_noabicalls_pic);
   }
 

@@ -79,7 +79,7 @@ void MipsTargetInfo::setISAFromFeatures(
     ISARev = std::max(ISARev, Rev);
   }
   if (!ISALevel)
-    ISALevel = ABI == "o32" ? 32 : 64;
+    ISALevel = is32BitABI() ? 32 : 64;
 }
 
 // Like GCC, define Prefix as the quoted CPU name, and Prefix_<CPU> with the
@@ -113,13 +113,13 @@ void MipsTargetInfo::getTargetDefines(const LangOptions &Opts,
   Builder.defineMacro("__mips", Twine(ISALevel));
   Builder.defineMacro("_MIPS_ISA", "_MIPS_ISA_MIPS" + Twine(ISALevel));
 
-  if (ABI != "o32") {
+  if (!is32BitABI()) {
     Builder.defineMacro("__mips64");
     Builder.defineMacro("__mips64__");
   }
 
   // Like GCC, R3000 and R4000 give the register size.
-  if (ABI == "o32") {
+  if (is32BitABI()) {
     DefineStd(Builder, "R3000", Opts);
     Builder.defineMacro("_R3000");
   } else {
@@ -163,6 +163,9 @@ void MipsTargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("__mips_n64");
     Builder.defineMacro("_ABI64", "3");
     Builder.defineMacro("_MIPS_SIM", "_ABI64");
+  } else if (ABI == "eabi") {
+    // Like GCC, there is no _MIPS_SIM value for the EABI.
+    Builder.defineMacro("__mips_eabi");
   } else
     llvm_unreachable("Invalid ABI.");
 
@@ -314,8 +317,25 @@ bool MipsTargetInfo::validateTarget(DiagnosticsEngine &Diags) const {
     return false;
   }
 
+  // Only the 32-bit EABI with single-float or soft-float is supported.
+  if (ABI == "eabi") {
+    if (getTriple().isMIPS64()) {
+      Diags.Report(diag::err_target_unsupported_abi_for_triple)
+          << ABI << getTriple().str();
+      return false;
+    }
+    if (processorSupportsGPR64()) {
+      Diags.Report(diag::err_target_unsupported_abi) << ABI << CPU;
+      return false;
+    }
+    if (FloatABI == HardFloat && !IsSingleFloat) {
+      Diags.Report(diag::err_mips_eabi_double_float);
+      return false;
+    }
+  }
+
   // -fpxx is valid only for the o32 ABI
-  if (FPMode == FPXX && (ABI == "n32" || ABI == "n64")) {
+  if (FPMode == FPXX && ABI != "o32") {
     Diags.Report(diag::err_unsupported_abi_for_opt) << "-mfpxx" << "o32";
     return false;
   }
@@ -332,7 +352,7 @@ bool MipsTargetInfo::validateTarget(DiagnosticsEngine &Diags) const {
     return false;
   }
   // Option -mfp64 permitted on Mips32 iff revision 2 or higher is present
-  if (FPMode == FP64 && ISARev < 2 && ABI == "o32") {
+  if (FPMode == FP64 && ISARev < 2 && is32BitABI()) {
     Diags.Report(diag::err_mips_fp64_req) << "-mfp64";
     return false;
   }
@@ -348,7 +368,7 @@ bool MipsTargetInfo::validateTarget(DiagnosticsEngine &Diags) const {
     return false;
   }
   // Option -mmsa permitted on Mips32 iff revision 2 or higher is present
-  if (HasMSA && ISARev < 2 && ABI == "o32") {
+  if (HasMSA && ISARev < 2 && is32BitABI()) {
     Diags.Report(diag::err_mips_fp64_req) << "-mmsa";
     return false;
   }

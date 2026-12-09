@@ -805,8 +805,10 @@ void tools::gnutools::Assembler::ConstructJob(Compilation &C,
       CmdArgs.push_back("-mno-shared");
 
     // LLVM doesn't support -mplt yet and acts as if it is always given.
-    // However, -mplt has no effect with the N64 ABI.
-    if (ABIName != "64" && !Args.hasArg(options::OPT_mno_abicalls))
+    // However, -mplt has no effect with the N64 ABI, and the EABI does not
+    // use abicalls.
+    if (ABIName != "64" && ABIName != "eabi" &&
+        !Args.hasArg(options::OPT_mno_abicalls))
       CmdArgs.push_back("-call_nonpic");
 
     if (getToolChain().getTriple().isLittleEndian())

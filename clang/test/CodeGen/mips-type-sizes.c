@@ -1,4 +1,8 @@
 // RUN: %clang_cc1 -triple mips-none-linux-gnu -emit-llvm -w -o - %s | FileCheck --check-prefix=ALL --check-prefix=O32 %s
+// RUN: %clang_cc1 -triple mips-none-elf -target-abi eabi \
+// RUN:   -mrelocation-model static -target-feature +single-float \
+// RUN:   -emit-llvm -w -o - %s \
+// RUN:   | FileCheck --check-prefix=ALL --check-prefix=O32 %s
 // RUN: %clang_cc1 -triple mips64-none-linux-gnu -emit-llvm -w -target-abi n32 -o - %s | FileCheck --check-prefix=ALL --check-prefix=N32 %s
 // RUN: %clang_cc1 -triple mips64-none-linux-gnu -emit-llvm -w -o - %s | FileCheck --check-prefix=ALL --check-prefix=N64 %s
 
