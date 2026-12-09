@@ -45,7 +45,6 @@ class TestGdbRemoteFork(GdbRemoteForkTestBase):
         )
         self.expect_gdbremote_sequence()
 
-    @skipIf(oslist=["openbsd"])  # OpenBSD does not report vfork()
     @add_test_categories(["fork"])
     def test_vfork(self):
         parent_pid, parent_tid = self.fork_and_detach_test("vfork")
@@ -71,7 +70,6 @@ class TestGdbRemoteFork(GdbRemoteForkTestBase):
     def test_fork_follow(self):
         self.fork_and_follow_test("fork")
 
-    @skipIf(oslist=["openbsd"])  # OpenBSD does not report vfork()
     @add_test_categories(["fork"])
     def test_vfork_follow(self):
         self.fork_and_follow_test("vfork")

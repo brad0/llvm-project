@@ -165,8 +165,10 @@ NativeProcessOpenBSD::Extension
 NativeProcessOpenBSD::Manager::GetSupportedExtensions() const {
   Extension supported =
       Extension::pass_signals | Extension::auxv | Extension::libraries_svr4;
-  // OpenBSD reports fork() but not vfork().
   supported |= Extension::multiprocess | Extension::fork;
+#ifdef PTRACE_VFORK
+  supported |= Extension::vfork;
+#endif
 #ifdef PT_GET_SIGINFO
   supported |= Extension::siginfo_read;
 #endif
@@ -230,12 +232,22 @@ void NativeProcessOpenBSD::MonitorExited(lldb::pid_t pid, WaitStatus status) {
 void NativeProcessOpenBSD::MonitorSIGTRAP(lldb::pid_t pid) {
   m_trapped_tid = GetTrappedThreadID();
 
-  if (::pid_t child_pid = GetForkedChildPID()) {
+  ::pid_t other_pid;
+  if (int event = GetForkEvent(other_pid)) {
     m_step_tid = LLDB_INVALID_THREAD_ID;
     auto *parent_thread =
         static_cast<NativeThreadOpenBSD *>(GetThreadByID(m_trapped_tid));
-    if (parent_thread)
-      return MonitorFork(child_pid, *parent_thread);
+    if (parent_thread) {
+#ifdef PTRACE_VFORK_DONE
+      if (event == PTRACE_VFORK_DONE)
+        return MonitorVForkDone(*parent_thread);
+#endif
+#ifdef PTRACE_VFORK
+      if (event == PTRACE_VFORK)
+        return MonitorFork(other_pid, true, *parent_thread);
+#endif
+      return MonitorFork(other_pid, false, *parent_thread);
+    }
     LLDB_LOG(GetLog(POSIXLog::Process),
              "fork reported by pid {0} without a trapped thread", GetID());
   }
@@ -1053,10 +1065,10 @@ Status NativeProcessOpenBSD::RefreshThreads() {
   return Status();
 }
 
-void NativeProcessOpenBSD::MonitorFork(::pid_t child_pid,
+void NativeProcessOpenBSD::MonitorFork(::pid_t child_pid, bool is_vfork,
                                        NativeThreadOpenBSD &parent_thread) {
   Log *log = GetLog(POSIXLog::Process);
-  LLDB_LOG(log, "fork, child_pid={0}", child_pid);
+  LLDB_LOG(log, "{0}, child_pid={1}", is_vfork ? "vfork" : "fork", child_pid);
 
   auto resume_parent = [&]() {
     RemoveStepBreakpoints();
@@ -1081,8 +1093,10 @@ void NativeProcessOpenBSD::MonitorFork(::pid_t child_pid,
   std::unique_ptr<NativeProcessOpenBSD> child_process{new NativeProcessOpenBSD(
       child_pid, m_terminal_fd, m_delegate, m_arch, m_main_loop)};
 
-  // The child's ptrace state names this process until the child forks.
-  child_process->m_last_fork_pid = GetID();
+  // The child's ptrace state reports its own fork until the child forks, so
+  // take note of it.
+  ::pid_t parent_pid;
+  child_process->GetForkEvent(parent_pid);
 
   // The child has a copy of our memory, breakpoints included. Breakpoints
   // used for software single-stepping are only meant for this process.
@@ -1090,11 +1104,24 @@ void NativeProcessOpenBSD::MonitorFork(::pid_t child_pid,
   for (lldb::addr_t addr : m_step_breakpoints)
     child_process->RemoveBreakpoint(addr);
 
+  // The client takes the child of a vfork to share our memory, as it does on
+  // other systems, so it does not remove the breakpoints from the child. On
+  // OpenBSD the child has a copy of our memory, so remove them here.
+  if (is_vfork) {
+    for (const auto &[addr, bp] : child_process->m_software_breakpoints) {
+      size_t bytes_written;
+      child_process->DoWriteMemory(addr, bp.saved_opcodes.data(),
+                                   bp.saved_opcodes.size(), bytes_written);
+    }
+    child_process->m_software_breakpoints.clear();
+  }
+
+  Extension expected_ext = is_vfork ? Extension::vfork : Extension::fork;
   Status error = child_process->RefreshThreads();
   if (error.Fail() || child_process->m_threads.empty() ||
-      !bool(m_enabled_extensions & Extension::fork)) {
+      (m_enabled_extensions & expected_ext) != expected_ext) {
     LLDB_LOG(log, "not following fork child {0}: {1}", child_pid, error);
-    for (const auto &[addr, bp] : m_software_breakpoints) {
+    for (const auto &[addr, bp] : child_process->m_software_breakpoints) {
       size_t bytes_written;
       child_process->DoWriteMemory(addr, bp.saved_opcodes.data(),
                                    bp.saved_opcodes.size(), bytes_written);
@@ -1115,14 +1142,45 @@ void NativeProcessOpenBSD::MonitorFork(::pid_t child_pid,
 
   for (const auto &thread : m_threads) {
     auto &t = static_cast<NativeThreadOpenBSD &>(*thread);
-    if (&t == &parent_thread)
+    if (&t != &parent_thread)
+      t.SetStoppedWithNoReason();
+    else if (is_vfork)
+      t.SetStoppedByVFork(child_pid, child_tid);
+    else
       t.SetStoppedByFork(child_pid, child_tid);
+  }
+
+  SetCurrentThreadID(parent_thread.GetID());
+  RemoveStepBreakpoints();
+  SetState(StateType::eStateStopped, true);
+}
+
+// The child of a vfork has called execve(2) or exited, so we are running
+// again.
+void NativeProcessOpenBSD::MonitorVForkDone(
+    NativeThreadOpenBSD &parent_thread) {
+  RemoveStepBreakpoints();
+
+  if (!bool(m_enabled_extensions & Extension::vfork)) {
+    Status error =
+        PtraceWrapper(PT_CONTINUE, GetID(), reinterpret_cast<void *>(1), 0);
+    if (error.Fail()) {
+      LLDB_LOG(GetLog(POSIXLog::Process),
+               "unable to resume process {0}: {1}", GetID(), error);
+      SetState(StateType::eStateInvalid);
+    }
+    return;
+  }
+
+  for (const auto &thread : m_threads) {
+    auto &t = static_cast<NativeThreadOpenBSD &>(*thread);
+    if (&t == &parent_thread)
+      t.SetStoppedByVForkDone();
     else
       t.SetStoppedWithNoReason();
   }
 
   SetCurrentThreadID(parent_thread.GetID());
-  RemoveStepBreakpoints();
   SetState(StateType::eStateStopped, true);
 }
 
@@ -1150,22 +1208,37 @@ void NativeProcessOpenBSD::RemoveStepBreakpoints() {
   m_threads_stepping_with_breakpoint.clear();
 }
 
-// Returns the child of the fork() that this stop reports, or 0 if it does not
-// report one.
-::pid_t NativeProcessOpenBSD::GetForkedChildPID() {
+// Returns the fork, vfork or end of vfork that this stop reports, or 0 if it
+// does not report one. The other process of the fork is put in other_pid.
+int NativeProcessOpenBSD::GetForkEvent(::pid_t &other_pid) {
   struct ptrace_state state = {};
   if (PtraceWrapper(PT_GET_PROCESS_STATE, GetID(), &state, sizeof(state))
           .Fail())
     return 0;
 
-  // The kernel does not clear the report once it has been read, so a fork is
-  // only new if it names another process than the last one.
-  if (state.pe_report_event != PTRACE_FORK ||
+  switch (state.pe_report_event) {
+  case PTRACE_FORK:
+#ifdef PTRACE_VFORK
+  case PTRACE_VFORK:
+#endif
+#ifdef PTRACE_VFORK_DONE
+  case PTRACE_VFORK_DONE:
+#endif
+    break;
+  default:
+    return 0;
+  }
+
+  // The kernel does not clear the report once it has been read, so an event
+  // is only new if it differs from the last one.
+  if (state.pe_report_event == m_last_fork_event &&
       state.pe_other_pid == m_last_fork_pid)
     return 0;
 
+  m_last_fork_event = state.pe_report_event;
   m_last_fork_pid = state.pe_other_pid;
-  return state.pe_other_pid;
+  other_pid = state.pe_other_pid;
+  return state.pe_report_event;
 }
 
 bool NativeProcessOpenBSD::IsStaleBreakpointTrap(NativeThreadOpenBSD &thread,
@@ -1230,17 +1303,21 @@ bool NativeProcessOpenBSD::ResumeAfterStaleTrap(NativeThreadOpenBSD &thread,
   return true;
 }
 
-Status NativeProcessOpenBSD::SetForkReporting(bool enable) {
+Status NativeProcessOpenBSD::SetForkReporting(Extension flags) {
   ptrace_event_t events = {};
   Status error =
       PtraceWrapper(PT_GET_EVENT_MASK, GetID(), &events, sizeof(events));
   if (error.Fail())
     return error;
 
-  if (enable)
+  events.pe_set_event &= ~PTRACE_FORK;
+  if (bool(flags & Extension::fork))
     events.pe_set_event |= PTRACE_FORK;
-  else
-    events.pe_set_event &= ~PTRACE_FORK;
+#if defined(PTRACE_VFORK) && defined(PTRACE_VFORK_DONE)
+  events.pe_set_event &= ~(PTRACE_VFORK | PTRACE_VFORK_DONE);
+  if (bool(flags & Extension::vfork))
+    events.pe_set_event |= PTRACE_VFORK | PTRACE_VFORK_DONE;
+#endif
 
   return PtraceWrapper(PT_SET_EVENT_MASK, GetID(), &events, sizeof(events));
 }
@@ -1249,7 +1326,7 @@ void NativeProcessOpenBSD::SetEnabledExtensions(Extension flags) {
   NativeProcessELF::SetEnabledExtensions(flags);
 
   // Only have the kernel trace fork children when the client follows them.
-  Status error = SetForkReporting(bool(flags & Extension::fork));
+  Status error = SetForkReporting(flags);
   if (error.Fail())
     LLDB_LOG(GetLog(POSIXLog::Process),
              "could not change fork reporting for pid {0}: {1}", GetID(),
