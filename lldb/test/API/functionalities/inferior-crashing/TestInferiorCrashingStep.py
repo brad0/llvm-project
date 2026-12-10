@@ -47,7 +47,7 @@ class CrashingInferiorStepTestCase(TestBase):
 
     # Inferior exits after stepping after a segfault. This is working as
     # intended IMHO.
-    @skipIf(oslist=["freebsd", "linux", "netbsd"])
+    @skipIf(oslist=["freebsd", "linux", "netbsd", "openbsd"])
     def test_inferior_crashing_expr_step_and_expr(self):
         """Test that lldb expressions work before and after stepping after a crash."""
         self.build()
@@ -88,7 +88,7 @@ class CrashingInferiorStepTestCase(TestBase):
         # The exact stop reason depends on the platform
         if self.platformIsDarwin():
             stop_reason = "stop reason = EXC_BAD_ACCESS"
-        elif self.getPlatform() == "linux" or self.getPlatform() == "freebsd":
+        elif self.getPlatform() in ["linux", "freebsd", "openbsd"]:
             stop_reason = "stop reason = signal SIGSEGV"
         else:
             stop_reason = "stop reason = invalid address"
