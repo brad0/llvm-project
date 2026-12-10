@@ -15,8 +15,8 @@ int main (int argc, char *argv[])
         perror("signal(SIGTRAP)");
         return 1;
     }
-#ifndef __APPLE__
-    // Real time signals not supported on apple platforms.
+#ifdef SIGRTMIN
+    // Real time signals are not supported on all platforms.
     if (signal(SIGRTMIN, handler) == SIG_ERR)
     {
         perror("signal(SIGRTMIN)");
@@ -34,7 +34,7 @@ int main (int argc, char *argv[])
         raise(SIGSTOP);
     else if (strcmp(argv[1], "SIGTRAP") == 0)
         raise(SIGTRAP);
-#ifndef __APPLE__
+#ifdef SIGRTMIN
     else if (strcmp(argv[1], "SIGRTMIN") == 0)
         raise(SIGRTMIN);
 #endif
