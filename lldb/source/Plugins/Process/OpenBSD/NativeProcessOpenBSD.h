@@ -94,6 +94,11 @@ public:
   static Status PtraceWrapper(int req, lldb::pid_t pid, void *addr = nullptr,
                               int data = 0, int *result = nullptr);
 
+  // Reads the siginfo of the signal that stopped process pid, and the thread
+  // that received it.
+  static Status GetStopSiginfo(lldb::pid_t pid, siginfo_t &info,
+                               lldb::tid_t &tid);
+
 protected:
   llvm::Expected<llvm::ArrayRef<uint8_t>>
   GetSoftwareBreakpointTrapOpcode(size_t size_hint) override;
@@ -107,8 +112,9 @@ private:
   lldb::tid_t m_step_tid = LLDB_INVALID_THREAD_ID;
   // Thread that reported the last stop.
   lldb::tid_t m_trapped_tid = LLDB_INVALID_THREAD_ID;
-  // The other process of the last fork seen. The kernel keeps reporting the
-  // last fork in the ptrace state until the next one.
+  // The last fork event seen and the other process it named. The kernel keeps
+  // reporting the last event in the ptrace state until the next one.
+  int m_last_fork_event = 0;
   ::pid_t m_last_fork_pid = 0;
   // The ptrace request and target of the last Resume().
   int m_last_resume_req = 0;
@@ -129,7 +135,10 @@ private:
   void MonitorExited(lldb::pid_t pid, WaitStatus status);
   void MonitorSIGTRAP(lldb::pid_t pid);
   void MonitorSignal(lldb::pid_t pid, int signal);
-  void MonitorFork(::pid_t child_pid, NativeThreadOpenBSD &parent_thread);
+  void MonitorExec();
+  void MonitorFork(::pid_t child_pid, bool is_vfork,
+                   NativeThreadOpenBSD &parent_thread);
+  void MonitorVForkDone(NativeThreadOpenBSD &parent_thread);
   bool IsSoftwareStepComplete(NativeThreadOpenBSD &thread);
   void RemoveStepBreakpoints();
   bool IsStaleBreakpointTrap(NativeThreadOpenBSD &thread,
@@ -142,8 +151,8 @@ private:
   Status Attach();
   Status RefreshThreads();
   lldb::tid_t GetTrappedThreadID();
-  ::pid_t GetForkedChildPID();
-  Status SetForkReporting(bool enable);
+  int GetForkEvent(::pid_t &other_pid);
+  Status SetForkReporting(Extension flags);
 };
 
 } // namespace process_openbsd

@@ -11,6 +11,7 @@
 
 #include "NativeProcessOpenBSD.h"
 
+#include "Plugins/Process/POSIX/CrashReason.h"
 #include "Plugins/Process/POSIX/ProcessPOSIXLog.h"
 #include "lldb/Utility/LLDBAssert.h"
 #include "lldb/Utility/RegisterValue.h"
@@ -31,7 +32,8 @@ NativeThreadOpenBSD::NativeThreadOpenBSD(NativeProcessOpenBSD &process,
   assert(m_reg_context_up && "no register context for this architecture");
 }
 
-void NativeThreadOpenBSD::SetStoppedBySignal(uint32_t signo) {
+void NativeThreadOpenBSD::SetStoppedBySignal(uint32_t signo,
+                                             const siginfo_t *info) {
   Log *log = GetLog(POSIXLog::Thread);
   LLDB_LOG(log, "tid = {0} in called with signal {1}", GetID(), signo);
 
@@ -39,6 +41,17 @@ void NativeThreadOpenBSD::SetStoppedBySignal(uint32_t signo) {
 
   m_stop_info.reason = StopReason::eStopReasonSignal;
   m_stop_info.signo = signo;
+
+  if (info) {
+    switch (signo) {
+    case SIGSEGV:
+    case SIGBUS:
+    case SIGFPE:
+    case SIGILL:
+      m_stop_description = GetCrashReasonString(*info);
+      break;
+    }
+  }
 }
 
 void NativeThreadOpenBSD::SetStoppedByBreakpoint() {
@@ -66,6 +79,21 @@ void NativeThreadOpenBSD::SetStoppedByFork(lldb::pid_t child_pid,
   m_stop_info.signo = SIGTRAP;
   m_stop_info.details.fork.child_pid = child_pid;
   m_stop_info.details.fork.child_tid = child_tid;
+}
+
+void NativeThreadOpenBSD::SetStoppedByVFork(lldb::pid_t child_pid,
+                                            lldb::tid_t child_tid) {
+  SetStopped();
+  m_stop_info.reason = StopReason::eStopReasonVFork;
+  m_stop_info.signo = SIGTRAP;
+  m_stop_info.details.fork.child_pid = child_pid;
+  m_stop_info.details.fork.child_tid = child_tid;
+}
+
+void NativeThreadOpenBSD::SetStoppedByVForkDone() {
+  SetStopped();
+  m_stop_info.reason = StopReason::eStopReasonVForkDone;
+  m_stop_info.signo = SIGTRAP;
 }
 
 void NativeThreadOpenBSD::SetStoppedWithNoReason() {
@@ -127,6 +155,23 @@ bool NativeThreadOpenBSD::GetStopReason(ThreadStopInfo &stop_info,
 NativeRegisterContext &NativeThreadOpenBSD::GetRegisterContext() {
   assert(m_reg_context_up);
   return *m_reg_context_up;
+}
+
+llvm::Expected<std::unique_ptr<llvm::MemoryBuffer>>
+NativeThreadOpenBSD::GetSiginfo() const {
+  siginfo_t info;
+  lldb::tid_t tid;
+  Status error =
+      NativeProcessOpenBSD::GetStopSiginfo(m_process.GetID(), info, tid);
+  if (error.Fail())
+    return error.ToError();
+
+  // Only the thread that stopped the process has a siginfo.
+  if (tid != GetID())
+    return llvm::createStringError("no siginfo for thread");
+
+  return llvm::MemoryBuffer::getMemBufferCopy(
+      llvm::StringRef(reinterpret_cast<const char *>(&info), sizeof(info)));
 }
 
 Status NativeThreadOpenBSD::SetWatchpoint(lldb::addr_t addr, size_t size,
