@@ -425,8 +425,9 @@ Status NativeProcessOpenBSD::Resume(const ResumeActionList &resume_actions) {
 
   // OpenBSD's ptrace(2) can resume either the whole process or, when given a
   // thread ID, only the thread that reported the last stop (the others stay
-  // suspended).  It cannot suspend individual threads, so map lldb's
-  // per-thread actions onto those two modes.
+  // suspended).  Newer kernels can also keep individual threads stopped with
+  // PT_SUSPEND; without it, map lldb's per-thread actions onto those two
+  // modes.
   NativeThreadOpenBSD *step_thread = nullptr;
   std::vector<NativeThreadOpenBSD *> run_threads;
   bool any_suspended = false;
@@ -466,16 +467,22 @@ Status NativeProcessOpenBSD::Resume(const ResumeActionList &resume_actions) {
       signal = action->signal;
   }
 
+  if (step_thread && step_thread->GetID() != m_trapped_tid)
+    return Status::FromErrorStringWithFormat(
+        "OpenBSD can only single-step the thread that reported the last "
+        "stop (tid %" PRIu64 ")",
+        m_trapped_tid);
+
   lldb::pid_t target = GetID();
   int req;
 
-  if (step_thread) {
-    if (step_thread->GetID() != m_trapped_tid)
-      return Status::FromErrorStringWithFormat(
-          "OpenBSD can only single-step the thread that reported the last "
-          "stop (tid %" PRIu64 ")",
-          m_trapped_tid);
+  // Suspend the threads that should stay stopped and resume the others, so
+  // that the process can be continued as a whole.
+  const bool per_thread = (step_thread || !run_threads.empty()) &&
+                          (any_suspended || m_threads_suspended) &&
+                          SuspendThreads(step_thread, run_threads);
 
+  if (step_thread) {
 // OpenBSD/arm declares PT_STEP, but the kernel does not implement it.
 #if defined(PT_STEP) && !defined(__arm__)
     req = PT_STEP;
@@ -493,14 +500,14 @@ Status NativeProcessOpenBSD::Resume(const ResumeActionList &resume_actions) {
     // With the thread ID only the stepping thread runs, which is what lldb
     // wants when the other threads are suspended (e.g. stepping over a
     // breakpoint).  With the process ID the other threads run as well.
-    if (run_threads.empty())
+    if (run_threads.empty() && !per_thread)
       target = step_thread->GetID();
   } else if (run_threads.empty()) {
     LLDB_LOG(log, "no threads to resume for pid {0}", GetID());
     return Status();
   } else {
     req = PT_CONTINUE;
-    if (any_suspended) {
+    if (any_suspended && !per_thread) {
       if (run_threads.size() == 1 &&
           run_threads.front()->GetID() == m_trapped_tid)
         target = m_trapped_tid;
@@ -525,7 +532,8 @@ Status NativeProcessOpenBSD::Resume(const ResumeActionList &resume_actions) {
     auto &thread = static_cast<NativeThreadOpenBSD &>(*abs_thread);
     if (&thread == step_thread)
       thread.SetStepping();
-    else if (whole_process || thread.GetID() == target)
+    else if (per_thread ? llvm::is_contained(run_threads, &thread)
+                        : whole_process || thread.GetID() == target)
       thread.SetRunning();
   }
 
@@ -533,6 +541,38 @@ Status NativeProcessOpenBSD::Resume(const ResumeActionList &resume_actions) {
   SetState(step_thread ? eStateStepping : eStateRunning, true);
 
   return Status();
+}
+
+bool NativeProcessOpenBSD::SuspendThreads(
+    NativeThreadOpenBSD *step_thread,
+    llvm::ArrayRef<NativeThreadOpenBSD *> run_threads) {
+#ifdef PT_SUSPEND
+  Log *log = GetLog(POSIXLog::Process);
+  bool suspended = false;
+
+  for (const auto &abs_thread : m_threads) {
+    auto &thread = static_cast<NativeThreadOpenBSD &>(*abs_thread);
+    const bool run =
+        &thread == step_thread || llvm::is_contained(run_threads, &thread);
+    Status error = PtraceWrapper(run ? PT_RESUME : PT_SUSPEND, thread.GetID());
+    if (error.Fail()) {
+      LLDB_LOG(log, "cannot {0} tid {1}: {2}", run ? "resume" : "suspend",
+               thread.GetID(), error);
+      // Undo what was done, and fall back to resuming the whole process or
+      // only the thread that reported the last stop.
+      for (const auto &t : m_threads)
+        PtraceWrapper(PT_RESUME, t->GetID());
+      m_threads_suspended = false;
+      return false;
+    }
+    suspended |= !run;
+  }
+
+  m_threads_suspended = suspended;
+  return true;
+#else
+  return false;
+#endif
 }
 
 Status NativeProcessOpenBSD::Halt() {

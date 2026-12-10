@@ -12,6 +12,7 @@
 #include "lldb/Target/MemoryRegionInfo.h"
 #include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/FileSpec.h"
+#include "llvm/ADT/ArrayRef.h"
 
 #include "NativeThreadOpenBSD.h"
 #include "Plugins/Process/POSIX/NativeProcessELF.h"
@@ -112,6 +113,8 @@ private:
   lldb::tid_t m_step_tid = LLDB_INVALID_THREAD_ID;
   // Thread that reported the last stop.
   lldb::tid_t m_trapped_tid = LLDB_INVALID_THREAD_ID;
+  // Whether the last Resume() suspended threads with PT_SUSPEND.
+  bool m_threads_suspended = false;
   // The last fork event seen and the other process it named. The kernel keeps
   // reporting the last event in the ptrace state until the next one.
   int m_last_fork_event = 0;
@@ -151,6 +154,11 @@ private:
   Status Attach();
   Status RefreshThreads();
   lldb::tid_t GetTrappedThreadID();
+  // Use PT_SUSPEND and PT_RESUME so that only step_thread and run_threads
+  // run when the process is continued. Returns false if the kernel cannot do
+  // that.
+  bool SuspendThreads(NativeThreadOpenBSD *step_thread,
+                      llvm::ArrayRef<NativeThreadOpenBSD *> run_threads);
   int GetForkEvent(::pid_t &other_pid);
   Status SetForkReporting(Extension flags);
 };
