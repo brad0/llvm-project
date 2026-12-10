@@ -48,7 +48,8 @@ class TestGdbRemote_qSupported(gdbremote_testcase.GdbRemoteTestCaseBase):
     def test_qSupported_siginfo_read(self):
         expected = (
             "+"
-            if lldbplatformutil.getPlatform() in ["freebsd", "linux", "netbsd"]
+            if lldbplatformutil.getPlatform()
+            in ["freebsd", "linux", "netbsd", "openbsd"]
             else "-"
         )
         supported_dict = self.get_qSupported_dict()
