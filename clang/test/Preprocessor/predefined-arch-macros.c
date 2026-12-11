@@ -5015,6 +5015,24 @@
 // CHECK_SPARC_VIS_300: #define __VIS 0x300
 // CHECK_SPARC_VIS_300: #define __VIS__ 0x300
 
+// VIS 4 comes with OSA 2015, and VIS 4B adds dictunpack and the partitioned
+// compares with a shifted result.
+// RUN: %clang -mcpu=v9 -Xclang -target-feature -Xclang +sparc5 \
+// RUN:     -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_400
+// CHECK_SPARC_VIS_400: #define __VIS 0x400
+// CHECK_SPARC_VIS_400: #define __VIS__ 0x400
+
+// RUN: %clang -mcpu=v9 -Xclang -target-feature -Xclang +sparc5 \
+// RUN:     -Xclang -target-feature -Xclang +dictunp \
+// RUN:     -Xclang -target-feature -Xclang +fpcmpshl \
+// RUN:     -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_410
+// CHECK_SPARC_VIS_410: #define __VIS 0x410
+// CHECK_SPARC_VIS_410: #define __VIS__ 0x410
+
 // As in the backend, a VIS version implies the earlier ones, and turning off
 // a VIS version also turns off the later ones.
 // RUN: %clang -mcpu=v9 -mvis3 -E -dM %s -o - 2>&1 \

@@ -34,6 +34,9 @@ protected:
   bool HasVIS = false;
   bool HasVIS2 = false;
   bool HasVIS3 = false;
+  bool HasSPARC5 = false;
+  bool HasDICTUNP = false;
+  bool HasFPCMPSHL = false;
   std::string CPU;
 
 public:
