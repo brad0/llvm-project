@@ -2819,9 +2819,7 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
         }
         SparcTargetFeatures =
             llvm::StringSwitch<llvm::SmallVector<const char *>>(Value)
-                // The architectures GNU as accepts for -A. LLVM has no
-                // features for the M7 and M8 additions, so those get the
-                // nearest set of features.
+                // The architectures GNU as accepts for -A.
                 .Cases({"-Av6", "-Av7"}, {"-v8plus", "-v8"})
                 .Cases({"-Av8", "-Av8a"}, {"-v8plus", "-v9", "+v8"})
                 .Case("-Aleon", {"-v8plus", "-v9", "+v8", "+leon",
@@ -2839,9 +2837,20 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
                 .Case("-Av8pluse",
                       {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
                        "+ua2007", "+osa2011", "+crypto"})
-                .Cases({"-Av8plusv", "-Av8plusm", "-Av8plusm8"},
-                       {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
-                        "+ua2007", "+osa2011", "+crypto", "+ima", "+fjfmau"})
+                .Case("-Av8plusv",
+                      {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
+                       "+ua2007", "+osa2011", "+crypto", "+ima", "+fjfmau"})
+                .Case("-Av8plusm",
+                      {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
+                       "+ua2007", "+osa2011", "+crypto", "+ima", "+fjfmau",
+                       "+sparc5", "+mwait", "+xmpmul", "+xmont"})
+                .Case("-Av8plusm8",
+                      {"+v8plus",   "+v9",     "+vis",    "+vis2",
+                       "+vis3",     "+ua2005", "+ua2007", "+osa2011",
+                       "+crypto",   "+ima",    "+fjfmau", "+sparc5",
+                       "+mwait",    "+xmpmul", "+xmont",  "+sparc6",
+                       "+onaddsub", "+onmul",  "+ondiv",  "+dictunp",
+                       "+fpcmpshl", "+rle",    "+sha3"})
                 .Cases({"-Av9", "-Asparc"}, {"+v9"})
                 .Cases({"-Av9a", "-Asparcvis"}, {"+v9", "+vis"})
                 .Cases({"-Av9b", "-Asparcvis2"}, {"+v9", "+vis", "+vis2"})
@@ -2850,10 +2859,20 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007"})
                 .Case("-Av9e", {"+v9", "+vis", "+vis2", "+vis3", "+ua2005",
                                 "+ua2007", "+osa2011", "+crypto"})
-                .Cases({"-Av9v", "-Av9m", "-Av9m8", "-Asparc4", "-Asparc5",
-                        "-Asparc6"},
+                .Cases({"-Av9v", "-Asparc4"},
                        {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007",
                         "+osa2011", "+crypto", "+ima", "+fjfmau"})
+                .Cases({"-Av9m", "-Asparc5"},
+                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007",
+                        "+osa2011", "+crypto", "+ima", "+fjfmau", "+sparc5",
+                        "+mwait", "+xmpmul", "+xmont"})
+                .Cases({"-Av9m8", "-Asparc6"},
+                       {"+v9",     "+vis",    "+vis2",    "+vis3",
+                        "+ua2005", "+ua2007", "+osa2011", "+crypto",
+                        "+ima",    "+fjfmau", "+sparc5",  "+mwait",
+                        "+xmpmul", "+xmont",  "+sparc6",  "+onaddsub",
+                        "+onmul",  "+ondiv",  "+dictunp", "+fpcmpshl",
+                        "+rle",    "+sha3"})
                 .Case("-Asparcfmaf", {"+v9", "+vis", "+vis2", "+ua2007"})
                 .Case("-Asparcima", {"+v9", "+vis", "+vis2", "+ua2007", "+ima"})
                 .Case("-Asparcvis3",

@@ -106,6 +106,58 @@ def FeatureFJFMAU
                      "Enable the Fujitsu unfused multiply-add instructions",
                      [FeatureV9]>;
 
+// The SPARC M7 additions.
+def FeatureSPARC5
+  : SubtargetFeature<"sparc5", "HasSPARC5", "true",
+                     "Enable Oracle SPARC Architecture 2015 extensions",
+                     [FeatureOSA2011]>;
+def FeatureMWAIT
+  : SubtargetFeature<"mwait", "HasMWAIT", "true",
+                     "Enable the mwait instruction", [FeatureV9]>;
+def FeatureXMPMUL
+  : SubtargetFeature<"xmpmul", "HasXMPMUL", "true",
+                     "Enable the XOR multiple precision multiply instruction",
+                     [FeatureV9]>;
+def FeatureXMONT
+  : SubtargetFeature<"xmont", "HasXMONT", "true",
+                     "Enable the XOR Montgomery multiply and square " #
+                     "instructions",
+                     [FeatureV9]>;
+
+// The SPARC M8 additions.
+def FeatureSPARC6
+  : SubtargetFeature<"sparc6", "HasSPARC6", "true",
+                     "Enable Oracle SPARC Architecture 2017 extensions",
+                     [FeatureSPARC5]>;
+def FeatureONADDSUB
+  : SubtargetFeature<"onaddsub", "HasONADDSUB", "true",
+                     "Enable the Oracle Number add and subtract instructions",
+                     [FeatureV9]>;
+def FeatureONMUL
+  : SubtargetFeature<"onmul", "HasONMUL", "true",
+                     "Enable the Oracle Number multiply instruction",
+                     [FeatureV9]>;
+def FeatureONDIV
+  : SubtargetFeature<"ondiv", "HasONDIV", "true",
+                     "Enable the Oracle Number divide instruction",
+                     [FeatureV9]>;
+def FeatureDICTUNP
+  : SubtargetFeature<"dictunp", "HasDICTUNP", "true",
+                     "Enable the dictionary unpack instruction", [FeatureV9]>;
+def FeatureFPCMPSHL
+  : SubtargetFeature<"fpcmpshl", "HasFPCMPSHL", "true",
+                     "Enable the partitioned compare with shifted result " #
+                     "instructions",
+                     [FeatureV9]>;
+def FeatureRLE
+  : SubtargetFeature<"rle", "HasRLE", "true",
+                     "Enable the run-length encoded burst and length " #
+                     "instructions",
+                     [FeatureV9]>;
+def FeatureSHA3
+  : SubtargetFeature<"sha3", "HasSHA3", "true",
+                     "Enable the SHA3 instruction", [FeatureV9]>;
+
 def FeatureLeon
   : SubtargetFeature<"leon", "IsLeon", "true",
                      "Enable LEON extensions">;

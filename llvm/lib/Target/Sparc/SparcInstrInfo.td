@@ -82,6 +82,32 @@ def HasIMA : Predicate<"Subtarget->hasIMA()">,
 def HasFJFMAU : Predicate<"Subtarget->hasFJFMAU()">,
                 AssemblerPredicate<(all_of FeatureFJFMAU)>;
 
+// The SPARC M7 and SPARC M8 extensions.
+def HasSPARC5 : Predicate<"Subtarget->hasSPARC5()">,
+                AssemblerPredicate<(all_of FeatureSPARC5)>;
+def HasMWAIT : Predicate<"Subtarget->hasMWAIT()">,
+               AssemblerPredicate<(all_of FeatureMWAIT)>;
+def HasXMPMUL : Predicate<"Subtarget->hasXMPMUL()">,
+                AssemblerPredicate<(all_of FeatureXMPMUL)>;
+def HasXMONT : Predicate<"Subtarget->hasXMONT()">,
+               AssemblerPredicate<(all_of FeatureXMONT)>;
+def HasSPARC6 : Predicate<"Subtarget->hasSPARC6()">,
+                AssemblerPredicate<(all_of FeatureSPARC6)>;
+def HasONADDSUB : Predicate<"Subtarget->hasONADDSUB()">,
+                  AssemblerPredicate<(all_of FeatureONADDSUB)>;
+def HasONMUL : Predicate<"Subtarget->hasONMUL()">,
+               AssemblerPredicate<(all_of FeatureONMUL)>;
+def HasONDIV : Predicate<"Subtarget->hasONDIV()">,
+               AssemblerPredicate<(all_of FeatureONDIV)>;
+def HasDICTUNP : Predicate<"Subtarget->hasDICTUNP()">,
+                 AssemblerPredicate<(all_of FeatureDICTUNP)>;
+def HasFPCMPSHL : Predicate<"Subtarget->hasFPCMPSHL()">,
+                  AssemblerPredicate<(all_of FeatureFPCMPSHL)>;
+def HasRLE : Predicate<"Subtarget->hasRLE()">,
+             AssemblerPredicate<(all_of FeatureRLE)>;
+def HasSHA3 : Predicate<"Subtarget->hasSHA3()">,
+              AssemblerPredicate<(all_of FeatureSHA3)>;
+
 // HasHardQuad - This is true when the target processor supports quad floating
 // point instructions.
 def HasHardQuad : Predicate<"Subtarget->hasHardQuad()">;
@@ -191,6 +217,19 @@ def shift_imm6 : Operand<i32> {
   let ParserMatchClass = ShiftAmtImmAsmOperand<6>;
 }
 
+// Unsigned immediate operands that are always constants.
+class UImmAsmOperand<int Bits> : AsmOperandClass {
+  let Name = "UImm" # Bits;
+  let PredicateMethod = "isUImm<" # Bits # ">";
+  let RenderMethod = "addImmOperands";
+}
+def uimm2Op : Operand<i32> {
+  let ParserMatchClass = UImmAsmOperand<2>;
+}
+def uimm5Op : Operand<i32> {
+  let ParserMatchClass = UImmAsmOperand<5>;
+}
+
 // Address operands
 def SparcMEMrrAsmOperand : AsmOperandClass {
   let Name = "MEMrr";
@@ -199,6 +238,13 @@ def SparcMEMrrAsmOperand : AsmOperandClass {
 
 def SparcMEMriAsmOperand : AsmOperandClass {
   let Name = "MEMri";
+  let ParserMethod = "parseMEMOperand";
+}
+
+// A [reg+simm10] address, used by the misaligned loads and stores.
+def SparcMEMri10AsmOperand : AsmOperandClass {
+  let Name = "MEMri10";
+  let RenderMethod = "addMEMriOperands";
   let ParserMethod = "parseMEMOperand";
 }
 
@@ -248,6 +294,11 @@ def MEMri : Operand<iPTR> {
   let PrintMethod = "printMemOperand";
   let MIOperandInfo = (ops ptr_op, simm13Op);
   let ParserMatchClass = SparcMEMriAsmOperand;
+}
+def MEMri10 : Operand<iPTR> {
+  let PrintMethod = "printMemOperand";
+  let MIOperandInfo = (ops ptr_op, simm10Op);
+  let ParserMatchClass = SparcMEMri10AsmOperand;
 }
 
 // Represents a tail relocation operand for instructions such as add, ld, call.

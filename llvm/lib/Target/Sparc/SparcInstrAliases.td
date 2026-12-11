@@ -810,3 +810,13 @@ let Predicates = [HasOSA2011] in {
   def : InstAlias<"pause $rs2", (WRASRrr ASR27, G0, IntRegs:$rs2), 1>;
   def : InstAlias<"pause $simm13", (WRASRri ASR27, G0, simm13Op:$simm13), 1>;
 } // Predicates = [HasOSA2011]
+
+// mwait reg_or_imm -> wrasr %g0, reg_or_imm, %asr28
+let Predicates = [HasMWAIT] in {
+  def : InstAlias<"mwait $rs2", (WRASRrr ASR28, G0, IntRegs:$rs2), 1>;
+  def : InstAlias<"mwait $simm13", (WRASRri ASR28, G0, simm13Op:$simm13), 1>;
+} // Predicates = [HasMWAIT]
+
+// ldmux and ldmuxa are other names for ldmx and ldmxa.
+def : MnemonicAlias<"ldmux", "ldmx">;
+def : MnemonicAlias<"ldmuxa", "ldmxa">;
