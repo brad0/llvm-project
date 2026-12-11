@@ -59,6 +59,19 @@ def : Proc<"niagara4",        [FeatureV9, FeatureV8Deprecated, UsePopc,
                                FeatureVIS, FeatureVIS2, FeatureVIS3,
                                FeatureUA2005, FeatureUA2007, FeatureOSA2011,
                                FeatureCrypto]>;
+def : Proc<"niagara7",        [FeatureV9, FeatureV8Deprecated, UsePopc,
+                               FeatureVIS, FeatureVIS2, FeatureVIS3,
+                               FeatureUA2005, FeatureUA2007, FeatureOSA2011,
+                               FeatureCrypto, FeatureSPARC5, FeatureMWAIT,
+                               FeatureXMPMUL, FeatureXMONT]>;
+def : Proc<"m8",              [FeatureV9, FeatureV8Deprecated, UsePopc,
+                               FeatureVIS, FeatureVIS2, FeatureVIS3,
+                               FeatureUA2005, FeatureUA2007, FeatureOSA2011,
+                               FeatureCrypto, FeatureSPARC5, FeatureMWAIT,
+                               FeatureXMPMUL, FeatureXMONT, FeatureSPARC6,
+                               FeatureONADDSUB, FeatureONMUL, FeatureONDIV,
+                               FeatureDICTUNP, FeatureFPCMPSHL, FeatureRLE,
+                               FeatureSHA3]>;
 
 // LEON 2 FT generic
 def : Processor<"leon2", LEON2Itineraries,
