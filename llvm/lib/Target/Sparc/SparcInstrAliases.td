@@ -711,6 +711,19 @@ let Predicates = [HasV9] in {
   def : InstAlias<"wrpr $simm13, $rd", (WRPRri PRRegs:$rd, G0, simm13Op:$simm13), 0>;
 }
 
+// wrhpr %reg, %rd -> wrhpr %reg, %g0, %rd
+// wrhpr  imm, %rd -> wrhpr  %g0, imm, %rd
+// wrhpr imm, %reg, %rd -> wrhpr %reg, imm, %rd
+// Nonstandard GNU extensions. As in GNU objdump, the first two are also used
+// for printing.
+let Predicates = [HasVIS] in {
+  def : InstAlias<"wrhpr $rs1, $rd", (WRHPRrr HPRRegs:$rd, IntRegs:$rs1, G0), 1>;
+  def : InstAlias<"wrhpr $simm13, $rd",
+                  (WRHPRri HPRRegs:$rd, G0, simm13Op:$simm13), 1>;
+  def : InstAlias<"wrhpr $simm13, $rs1, $rd",
+                  (WRHPRri HPRRegs:$rd, IntRegs:$rs1, simm13Op:$simm13), 0>;
+}
+
 // flush -> flush %g0
 def : InstAlias<"flush", (FLUSH), 0>;
 

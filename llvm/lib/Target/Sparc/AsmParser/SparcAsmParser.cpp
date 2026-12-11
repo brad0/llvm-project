@@ -1611,8 +1611,10 @@ MCRegister SparcAsmParser::matchRegisterName(const AsmToken &Tok,
   if (Reg == SP::TICK && !isV9())
     return SP::NoRegister;
 
-  // %pmcdper is an OSA 2015 addition.
-  if (Reg == SP::PMCDPER && !getSTI().hasFeature(Sparc::FeatureSPARC5))
+  // %pmcdper, %hmcdper, %hmcddfr and %hva_mask_nz are OSA 2015 additions.
+  if ((Reg == SP::PMCDPER || Reg == SP::HMCDPER || Reg == SP::HMCDDFR ||
+       Reg == SP::HVA_MASK_NZ) &&
+      !getSTI().hasFeature(Sparc::FeatureSPARC5))
     return SP::NoRegister;
 
   if (Reg) {

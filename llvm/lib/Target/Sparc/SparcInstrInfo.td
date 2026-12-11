@@ -2182,6 +2182,21 @@ let Predicates = [HasV9] in {
                    "wrpr $rs1, $simm13, $rd", []>;
 }
 
+// Read and write the hyperprivileged registers. As in GNU as, these need VIS.
+// The opcodes are the V8 rd %psr and wr %tbr ones.
+let Predicates = [HasVIS], DecoderNamespace = "SparcV9" in {
+let rs2 = 0 in
+  def RDHPR : F3_1<2, 0b101001,
+                   (outs IntRegs:$rd), (ins HPRRegs:$rs1),
+                   "rdhpr $rs1, $rd", []>;
+  def WRHPRrr : F3_1<2, 0b110011,
+                     (outs HPRRegs:$rd), (ins IntRegs:$rs1, IntRegs:$rs2),
+                     "wrhpr $rs1, $rs2, $rd", []>;
+  def WRHPRri : F3_2<2, 0b110011,
+                     (outs HPRRegs:$rd), (ins IntRegs:$rs1, simm13Op:$simm13),
+                     "wrhpr $rs1, $simm13, $rd", []>;
+}
+
 //===----------------------------------------------------------------------===//
 // Non-Instruction Patterns
 //===----------------------------------------------------------------------===//

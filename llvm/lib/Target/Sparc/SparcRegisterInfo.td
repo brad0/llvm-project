@@ -139,6 +139,19 @@ def GL         : SparcCtrlReg<16, "gl">;
 def PMCDPER    : SparcCtrlReg<23, "pmcdper">;
 def VER        : SparcCtrlReg<31, "ver">;
 
+// Hyperprivileged registers
+def HPSTATE       : SparcCtrlReg< 0, "hpstate">;
+def HTSTATE       : SparcCtrlReg< 1, "htstate">;
+def HINTP         : SparcCtrlReg< 3, "hintp">;
+def HTBA          : SparcCtrlReg< 5, "htba">;
+def HVER          : SparcCtrlReg< 6, "hver">;
+def HMCDPER       : SparcCtrlReg<23, "hmcdper">;
+def HMCDDFR       : SparcCtrlReg<24, "hmcddfr">;
+def HVA_MASK_NZ   : SparcCtrlReg<27, "hva_mask_nz">;
+def HSTICK_OFFSET : SparcCtrlReg<28, "hstick_offset">;
+def HSTICK_ENABLE : SparcCtrlReg<29, "hstick_enable">;
+def HSTICK_CMPR   : SparcCtrlReg<31, "hstick_cmpr">;
+
 // Integer registers
 def G0 : Ri< 0, "g0">, DwarfRegNum<[0]> {
   let isConstant = true;
@@ -445,3 +458,8 @@ let isAllocatable = 0 in {
 def PRRegs : RegisterClass<"SP", [i64], 64,
     (add TPC, TNPC, TSTATE, TT, TICK, TBA, PSTATE, TL, PIL, CWP,
          CANSAVE, CANRESTORE, CLEANWIN, OTHERWIN, WSTATE, GL, PMCDPER, VER)>;
+
+// Hyperprivileged Registers
+def HPRRegs : RegisterClass<"SP", [i64], 64,
+    (add HPSTATE, HTSTATE, HINTP, HTBA, HVER, HMCDPER, HMCDDFR, HVA_MASK_NZ,
+         HSTICK_OFFSET, HSTICK_ENABLE, HSTICK_CMPR)>;
