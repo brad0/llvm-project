@@ -62,6 +62,13 @@ class SparcAsmParser : public MCTargetAsmParser {
   MCAsmParser &Parser;
   const MCRegisterInfo &MRI;
 
+  // For [imm+reg] addresses. While parsing the offset of such an address, the
+  // trailing "+%reg" is read as "+0" by parsePrimaryExpr and the register is
+  // kept here.
+  bool ParsingMEMOffset = false;
+  MCRegister MEMOffsetBaseReg;
+  const MCExpr *MEMOffsetBaseRegExpr = nullptr;
+
   enum class TailRelocKind { Load_GOT, Add_TLS, Load_TLS, Call_TLS };
 
   /// @name Auto-generated Match Functions
@@ -86,6 +93,9 @@ class SparcAsmParser : public MCTargetAsmParser {
   bool parseDirectiveRegister();
   bool parseExprWithSpecifier(const MCExpr *&Res, SMLoc &E);
   bool parseDataExpr(const MCExpr *&Res) override;
+  bool parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) override;
+  bool isImmPlusRegAddress();
+  const MCExpr *stripMEMOffsetBaseReg(const MCExpr *E);
 
   // Custom parse functions for Sparc specific operands.
   ParseStatus parseMEMOperand(OperandVector &Operands);
@@ -1054,17 +1064,111 @@ ParseStatus SparcAsmParser::parseDirective(AsmToken DirectiveID) {
   return ParseStatus::NoMatch;
 }
 
+// Check if the address starting at the current token is [imm+reg], with the
+// register at the end. As in GNU as, the immediate is everything before the
+// last '+'.
+bool SparcAsmParser::isImmPlusRegAddress() {
+  SmallVector<AsmToken, 32> Toks(32);
+  Toks.resize(getLexer().peekTokens(Toks));
+  Toks.insert(Toks.begin(), getLexer().getTok());
+
+  // A register at the start is the [reg+...] form.
+  unsigned RegKind;
+  if (Toks[0].is(AsmToken::Percent) && Toks.size() > 1 &&
+      matchRegisterName(Toks[1], RegKind))
+    return false;
+
+  int Depth = 0;
+  for (size_t I = 0, N = Toks.size(); I < N; ++I) {
+    switch (Toks[I].getKind()) {
+    case AsmToken::LParen:
+      ++Depth;
+      break;
+    case AsmToken::RParen:
+      --Depth;
+      break;
+    case AsmToken::Plus: {
+      if (Depth != 0 || I == 0 || I + 3 >= N ||
+          !Toks[I + 1].is(AsmToken::Percent) ||
+          !Toks[I + 3].is(AsmToken::RBrac))
+        break;
+      return matchRegisterName(Toks[I + 2], RegKind) &&
+             RegKind == SparcOperand::rk_IntReg;
+    }
+    case AsmToken::RBrac:
+    case AsmToken::EndOfStatement:
+      return false;
+    default:
+      break;
+    }
+  }
+  return false;
+}
+
+// Drop the "+0" that parsePrimaryExpr left for the base register of an
+// [imm+reg] address. It is the last thing in the expression, so it is found
+// down the right side.
+const MCExpr *SparcAsmParser::stripMEMOffsetBaseReg(const MCExpr *E) {
+  if (const auto *BE = dyn_cast<MCBinaryExpr>(E)) {
+    if (BE->getOpcode() == MCBinaryExpr::Add &&
+        BE->getRHS() == MEMOffsetBaseRegExpr)
+      return BE->getLHS();
+    return MCBinaryExpr::create(BE->getOpcode(), BE->getLHS(),
+                                stripMEMOffsetBaseReg(BE->getRHS()),
+                                getContext(), BE->getLoc());
+  }
+  if (const auto *SE = dyn_cast<MCSpecifierExpr>(E))
+    return MCSpecifierExpr::create(stripMEMOffsetBaseReg(SE->getSubExpr()),
+                                   SE->getSpecifier(), getContext(),
+                                   SE->getLoc());
+  return E;
+}
+
+bool SparcAsmParser::parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) {
+  // The base register of an [imm+reg] address.
+  if (ParsingMEMOffset && getLexer().is(AsmToken::Percent)) {
+    Parser.Lex(); // Eat the '%'.
+    unsigned RegKind;
+    MEMOffsetBaseReg = matchRegisterName(Parser.getTok(), RegKind);
+    EndLoc = Parser.getTok().getEndLoc();
+    Parser.Lex(); // Eat the register name.
+    ParsingMEMOffset = false;
+    MEMOffsetBaseRegExpr = MCConstantExpr::create(0, getContext());
+    Res = MEMOffsetBaseRegExpr;
+    return false;
+  }
+  return getParser().parsePrimaryExpr(Res, EndLoc, nullptr);
+}
+
 ParseStatus SparcAsmParser::parseMEMOperand(OperandVector &Operands) {
   SMLoc S, E;
 
   std::unique_ptr<SparcOperand> LHS;
+  ParsingMEMOffset = isImmPlusRegAddress();
+  MEMOffsetBaseReg = MCRegister();
   ParseStatus Res = parseSparcAsmOperand(LHS);
+  ParsingMEMOffset = false;
   if (!Res.isSuccess())
     return Res;
 
-  // Single immediate operand
   if (LHS->isImm()) {
-    Operands.push_back(SparcOperand::MorphToMEMri(Sparc::G0, std::move(LHS)));
+    const MCExpr *Off = LHS->getImm();
+    MCRegister Base = Sparc::G0;
+
+    // [imm+reg], as GNU as accepts. The register was read as a 0 added to the
+    // immediate. With operators that bind less tightly than '+' before it, or
+    // a relocation specifier such as %lo(sym)+reg, the "+0" ends up further
+    // down the right side of the expression. Drop it, which leaves the
+    // immediate as GNU as reads it. If the expression was folded, adding 0
+    // did not change its value.
+    if (MEMOffsetBaseReg) {
+      Off = stripMEMOffsetBaseReg(Off);
+      Base = MEMOffsetBaseReg;
+    }
+
+    Operands.push_back(SparcOperand::MorphToMEMri(
+        Base,
+        SparcOperand::CreateImm(Off, LHS->getStartLoc(), LHS->getEndLoc())));
     return ParseStatus::Success;
   }
 
