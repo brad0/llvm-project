@@ -31,6 +31,12 @@ protected:
   bool IsV9 = false;
   bool IsLeon = false;
   bool HasLeonCASA = false;
+  bool HasVIS = false;
+  bool HasVIS2 = false;
+  bool HasVIS3 = false;
+  bool HasSPARC5 = false;
+  bool HasDICTUNP = false;
+  bool HasFPCMPSHL = false;
   std::string CPU;
 
 public:

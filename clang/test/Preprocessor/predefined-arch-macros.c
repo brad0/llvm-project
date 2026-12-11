@@ -4966,6 +4966,50 @@
 // CHECK_SPARC-LEON: #define __leon__ 1
 // CHECK_SPARC-LEON: #define __sparc_v8__ 1
 
+// As with GCC, __VIS__ and __VIS give the VIS version.
+// RUN: %clang -mno-vis -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_NO_VIS
+// RUN: %clang -mcpu=v9 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_NO_VIS
+// CHECK_SPARC_NO_VIS-NOT: #define __VIS{{.*}}
+
+// RUN: %clang -mcpu=ultrasparc -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_100
+// CHECK_SPARC_VIS_100: #define __VIS 0x100
+// CHECK_SPARC_VIS_100: #define __VIS__ 0x100
+
+// RUN: %clang -mcpu=ultrasparc3 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_200
+// CHECK_SPARC_VIS_200: #define __VIS 0x200
+// CHECK_SPARC_VIS_200: #define __VIS__ 0x200
+
+// RUN: %clang -mcpu=niagara4 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_300
+// CHECK_SPARC_VIS_300: #define __VIS 0x300
+// CHECK_SPARC_VIS_300: #define __VIS__ 0x300
+
+// RUN: %clang -mcpu=niagara7 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_400
+// CHECK_SPARC_VIS_400: #define __VIS 0x400
+// CHECK_SPARC_VIS_400: #define __VIS__ 0x400
+
+// RUN: %clang -mcpu=m8 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_410
+// CHECK_SPARC_VIS_410: #define __VIS 0x410
+// CHECK_SPARC_VIS_410: #define __VIS__ 0x410
+
+// Turning off a VIS version also turns off the later ones.
+// RUN: %clang -mcpu=m8 -mno-vis3 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_200
+
 // RUN: %clang -E -dM %s -o - 2>&1 \
 // RUN:     -target sparcv9-unknown-linux \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARCV9

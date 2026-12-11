@@ -87,6 +87,18 @@ bool SparcTargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
       IsLeon = true;
     else if (Feature == "+hasleoncasa")
       HasLeonCASA = true;
+    else if (Feature == "+vis")
+      HasVIS = true;
+    else if (Feature == "+vis2")
+      HasVIS2 = true;
+    else if (Feature == "+vis3")
+      HasVIS3 = true;
+    else if (Feature == "+sparc5")
+      HasSPARC5 = true;
+    else if (Feature == "+dictunp")
+      HasDICTUNP = true;
+    else if (Feature == "+fpcmpshl")
+      HasFPCMPSHL = true;
   }
   return true;
 }
@@ -107,6 +119,26 @@ void SparcTargetInfo::getTargetDefines(const LangOptions &Opts,
 
   if (SoftFloat)
     Builder.defineMacro("_SOFT_FLOAT");
+
+  // As with GCC, give the VIS version. VIS 4 comes with OSA 2015, and VIS 4B
+  // adds dictunpack and the partitioned compares with a shifted result. As in
+  // the backend, turning off a VIS version also turns off the later ones.
+  StringRef VIS;
+  if (HasVIS) {
+    VIS = "0x100";
+    if (HasVIS2) {
+      VIS = "0x200";
+      if (HasVIS3) {
+        VIS = "0x300";
+        if (HasSPARC5)
+          VIS = HasDICTUNP && HasFPCMPSHL ? "0x410" : "0x400";
+      }
+    }
+  }
+  if (!VIS.empty()) {
+    Builder.defineMacro("__VIS__", VIS);
+    Builder.defineMacro("__VIS", VIS);
+  }
 }
 
 void SparcV8TargetInfo::adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
