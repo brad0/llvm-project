@@ -122,6 +122,16 @@ static constexpr unsigned PRRegDecoderTable[] = {
     0,           0,              0,            0,            0,
     0,           SP::VER};
 
+static constexpr unsigned HPRRegDecoderTable[] = {
+    SP::HPSTATE,        SP::HTSTATE,        0,                  SP::HINTP,
+    0,                  SP::HTBA,           SP::HVER,           0,
+    0,                  0,                  0,                  0,
+    0,                  0,                  0,                  0,
+    0,                  0,                  0,                  0,
+    0,                  0,                  0,                  SP::HMCDPER,
+    SP::HMCDDFR,        0,                  0,                  SP::HVA_MASK_NZ,
+    SP::HSTICK_OFFSET,  SP::HSTICK_ENABLE,  0,                  SP::HSTICK_CMPR};
+
 static constexpr uint16_t IntPairDecoderTable[] = {
   SP::G0_G1, SP::G2_G3, SP::G4_G5, SP::G6_G7,
   SP::O0_O1, SP::O2_O3, SP::O4_O5, SP::O6_O7,
@@ -252,6 +262,15 @@ static DecodeStatus DecodePRRegsRegisterClass(MCInst &Inst, unsigned RegNo,
   if (RegNo >= std::size(PRRegDecoderTable) || !PRRegDecoderTable[RegNo])
     return MCDisassembler::Fail;
   Inst.addOperand(MCOperand::createReg(PRRegDecoderTable[RegNo]));
+  return MCDisassembler::Success;
+}
+
+static DecodeStatus DecodeHPRRegsRegisterClass(MCInst &Inst, unsigned RegNo,
+                                               uint64_t Address,
+                                               const MCDisassembler *Decoder) {
+  if (RegNo >= std::size(HPRRegDecoderTable) || !HPRRegDecoderTable[RegNo])
+    return MCDisassembler::Fail;
+  Inst.addOperand(MCOperand::createReg(HPRRegDecoderTable[RegNo]));
   return MCDisassembler::Success;
 }
 
