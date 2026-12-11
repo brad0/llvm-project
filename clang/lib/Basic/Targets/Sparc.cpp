@@ -74,6 +74,13 @@ bool SparcTargetInfo::initFeatureMap(
   return TargetInfo::initFeatureMap(Features, Diags, CPU, FeaturesVec);
 }
 
+void SparcTargetInfo::setFeatureEnabled(llvm::StringMap<bool> &Features,
+                                        StringRef Name, bool Enabled) const {
+  // As in the backend, enabling a feature also enables the features it
+  // implies, and disabling a feature also disables the features that imply it.
+  llvm::Sparc::updateImpliedFeatures(Name, Enabled, Features);
+}
+
 bool SparcTargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
                                            DiagnosticsEngine &Diags) {
   for (const std::string &Feature : Features) {
@@ -87,6 +94,12 @@ bool SparcTargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
       IsLeon = true;
     else if (Feature == "+hasleoncasa")
       HasLeonCASA = true;
+    else if (Feature == "+vis")
+      HasVIS = true;
+    else if (Feature == "+vis2")
+      HasVIS2 = true;
+    else if (Feature == "+vis3")
+      HasVIS3 = true;
   }
   return true;
 }
@@ -107,6 +120,13 @@ void SparcTargetInfo::getTargetDefines(const LangOptions &Opts,
 
   if (SoftFloat)
     Builder.defineMacro("_SOFT_FLOAT");
+
+  // As with GCC, give the VIS version, but not without an FPU.
+  StringRef VIS = HasVIS3 ? "0x300" : HasVIS2 ? "0x200" : HasVIS ? "0x100" : "";
+  if (!SoftFloat && !VIS.empty()) {
+    Builder.defineMacro("__VIS__", VIS);
+    Builder.defineMacro("__VIS", VIS);
+  }
 }
 
 void SparcV8TargetInfo::adjust(DiagnosticsEngine &Diags, LangOptions &Opts,

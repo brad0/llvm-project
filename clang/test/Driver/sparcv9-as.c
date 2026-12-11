@@ -56,9 +56,14 @@
 // RUN: -no-integrated-as --sysroot=%S/Inputs/basic_netbsd_tree -### %s 2>&1 \
 // RUN: | FileCheck -check-prefix=SPARC-V9 %s
 
-// RUN: %clang -mcpu=v9 --target=sparcv9-linux-gnu -fno-pic \
+// 64-bit Linux defaults to VIS, but not with an explicit -mcpu.
+// RUN: %clang --target=sparcv9-linux-gnu -fno-pic \
 // RUN: -no-integrated-as --sysroot=%S/Inputs/basic_netbsd_tree -### %s 2>&1 \
 // RUN: | FileCheck -check-prefix=SPARC-V9A %s
+
+// RUN: %clang -mcpu=v9 --target=sparcv9-linux-gnu -fno-pic \
+// RUN: -no-integrated-as --sysroot=%S/Inputs/basic_netbsd_tree -### %s 2>&1 \
+// RUN: | FileCheck -check-prefix=SPARC-V9 %s
 
 // RUN: %clang -mcpu=ultrasparc3 --target=sparcv9-linux-gnu -fno-pic \
 // RUN: -no-integrated-as --sysroot=%S/Inputs/basic_netbsd_tree -### %s 2>&1 \
