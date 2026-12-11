@@ -1,6 +1,9 @@
 ! RUN: not llvm-mc %s -triple=sparcv9 -show-encoding 2>&1 | FileCheck %s --check-prefixes=NO-IMA-FJFMAU --implicit-check-not=error:
 ! RUN: not llvm-mc %s -triple=sparcv9 -mattr=+osa2011 -show-encoding 2>&1 | FileCheck %s --check-prefixes=NO-IMA-FJFMAU --implicit-check-not=error:
 ! RUN: llvm-mc %s -triple=sparcv9 -mattr=+ima,+fjfmau -show-encoding | FileCheck %s --check-prefixes=IMA-FJFMAU
+! RUN: not llvm-mc %s -triple=sparcv9 -mcpu=niagara4 -show-encoding 2>&1 | FileCheck %s --check-prefixes=NO-IMA-FJFMAU --implicit-check-not=error:
+! RUN: llvm-mc %s -triple=sparcv9 -mcpu=niagara7 -show-encoding | FileCheck %s --check-prefixes=IMA-FJFMAU
+! RUN: llvm-mc %s -triple=sparcv9 -mcpu=m8 -show-encoding | FileCheck %s --check-prefixes=IMA-FJFMAU
 
 !! Integer multiply-add and Fujitsu unfused multiply-add instructions.
 ! NO-IMA-FJFMAU: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled

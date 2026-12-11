@@ -5007,6 +5007,9 @@
 // RUN:     -E -dM %s -o - 2>&1 \
 // RUN:     -target sparcv9-unknown-linux \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_400
+// RUN: %clang -mcpu=niagara7 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_400
 // CHECK_SPARC_VIS_400: #define __VIS 0x400
 // CHECK_SPARC_VIS_400: #define __VIS__ 0x400
 
@@ -5014,6 +5017,9 @@
 // RUN:     -Xclang -target-feature -Xclang +dictunp \
 // RUN:     -Xclang -target-feature -Xclang +fpcmpshl \
 // RUN:     -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_410
+// RUN: %clang -mcpu=m8 -E -dM %s -o - 2>&1 \
 // RUN:     -target sparcv9-unknown-linux \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_410
 // CHECK_SPARC_VIS_410: #define __VIS 0x410
@@ -5025,6 +5031,9 @@
 // RUN:     -target sparcv9-unknown-linux \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_300
 // RUN: %clang -mcpu=niagara4 -mno-vis3 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_200
+// RUN: %clang -mcpu=m8 -mno-vis3 -E -dM %s -o - 2>&1 \
 // RUN:     -target sparcv9-unknown-linux \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_200
 // RUN: %clang -mcpu=niagara4 -mno-vis2 -E -dM %s -o - 2>&1 \
