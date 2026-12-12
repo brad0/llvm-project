@@ -284,7 +284,19 @@ ABIArgInfo MipsABIInfo::classifyArgumentType(QualType Ty, uint64_t &Offset,
     ABIArgInfo ArgInfo =
         ABIArgInfo::getDirect(HandleAggregates(Ty, TySize, ComplexFitsInFPRs),
                               0, getPaddingType(OrigOffset, CurrOffset));
-    ArgInfo.setInReg(true);
+
+    // On N32/N64, GCC does not shift a floating-point vector that is
+    // smaller than a GPR, which is a vector of one float, to the upper bits
+    // of a big-endian GPR. On the stack it still goes at the start of its
+    // slot, like any other vector. A variadic one stays in the upper bits,
+    // where va_arg reads it, as GCC's va_arg does.
+    bool InLowBits =
+        !IsO32 && IsNamedArg && Ty->isVectorType() &&
+        Ty->castAs<VectorType>()->getElementType()->isRealFloatingType() &&
+        TySize < 64 && CurrOffset < 8 * MinABIStackAlignInBytes &&
+        !getContext().getLangOpts().isCompatibleWith(
+            LangOptions::ClangABI::Ver23);
+    ArgInfo.setInReg(!InLowBits);
     return ArgInfo;
   }
 
