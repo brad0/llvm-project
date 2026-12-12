@@ -39,6 +39,14 @@ class MipsABIInfo : public ABIInfo {
 
   ABIArgInfo classifyComplexReturnType(QualType RetTy, uint64_t Size) const;
 
+  /// Whether a vector smaller than a GPR is returned the way GCC returns it on
+  /// N32 and N64, in the low bits of $2. Clang 23 and earlier returned it like
+  /// an aggregate, in the upper bits on big-endian.
+  bool isSmallVectorReturnGnuABI() const {
+    return !getContext().getLangOpts().isCompatibleWith(
+        LangOptions::ClangABI::Ver23);
+  }
+
 public:
   MipsABIInfo(CodeGenTypes &CGT, bool _IsO32) :
     ABIInfo(CGT), IsO32(_IsO32), MinABIStackAlignInBytes(IsO32 ? 4 : 8),
@@ -392,7 +400,11 @@ ABIArgInfo MipsABIInfo::classifyReturnType(QualType RetTy) const {
           (RetTy->isVectorType() && !RetTy->hasFloatingRepresentation())) {
         ABIArgInfo ArgInfo =
             ABIArgInfo::getDirect(returnAggregateInRegs(RetTy, Size));
-        ArgInfo.setInReg(true);
+        // inreg places an aggregate that is smaller than a GPR in the upper
+        // bits on big-endian N32 and N64, like GCC. GCC does not do that for
+        // vectors, it returns them in the low bits.
+        bool IsSmallVector = !IsO32 && RetTy->isVectorType() && Size < 64;
+        ArgInfo.setInReg(!IsSmallVector || !isSmallVectorReturnGnuABI());
         return ArgInfo;
       }
     }
