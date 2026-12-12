@@ -108,6 +108,12 @@ const Type::TypeID FloatTyID = Type::FloatTyID;
 const Type::TypeID DoubleTyID = Type::DoubleTyID;
 
 static FPParamVariant whichFPParamVariantNeeded(Function &F) {
+  // O32 passes all the arguments of a variadic function in GPRs, the named
+  // floating-point ones too, so there is nothing to move between FPRs and
+  // GPRs.
+  if (F.isVarArg())
+    return NoSig;
+
   switch (F.arg_size()) {
   case 0:
     return NoSig;
@@ -158,6 +164,8 @@ static FPParamVariant whichFPParamVariantNeeded(Function &F) {
 // We need to move variables in and/or out of floating point
 // registers because of the ABI
 static bool needsFPStubFromParams(Function &F) {
+  if (F.isVarArg())
+    return false;
   if (F.arg_size() >=1) {
     Type *ArgType = F.getFunctionType()->getParamType(0);
     switch (ArgType->getTypeID()) {
