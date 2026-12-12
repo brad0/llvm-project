@@ -20,6 +20,7 @@ using namespace clang::CodeGen;
 namespace {
 class MipsABIInfo : public ABIInfo {
   bool IsO32;
+  bool IsSoftFloat;
   const unsigned MinABIStackAlignInBytes, StackAlignInBytes;
   void CoerceToIntArgs(uint64_t TySize,
                        SmallVectorImpl<llvm::Type *> &ArgList) const;
@@ -41,7 +42,9 @@ class MipsABIInfo : public ABIInfo {
 
 public:
   MipsABIInfo(CodeGenTypes &CGT, bool _IsO32) :
-    ABIInfo(CGT), IsO32(_IsO32), MinABIStackAlignInBytes(IsO32 ? 4 : 8),
+    ABIInfo(CGT), IsO32(_IsO32),
+    IsSoftFloat(CGT.getCodeGenOpts().FloatABI == "soft"),
+    MinABIStackAlignInBytes(IsO32 ? 4 : 8),
     StackAlignInBytes(IsO32 ? 8 : 16) {}
 
   ABIArgInfo classifyReturnType(QualType RetTy) const;
@@ -242,7 +245,8 @@ ABIArgInfo MipsABIInfo::classifyArgumentType(QualType Ty, uint64_t &Offset,
   Offset = CurrOffset + llvm::alignTo(TySize, Align * 8) / 8;
 
   // Only pass _Complex float and _Complex double in FPRs when there are 2 free
-  // slots, and it's not a variadic argument otherwise use GPRs (or the stack).
+  // slots, it is not a variadic argument and there are FPRs, that is not with
+  // soft-float. Otherwise use GPRs (or the stack).
   //
   // _Complex long double never uses GPRs. Its parts are an FPR pair each,
   // so passing them as they are puts each part in a pair and spills to
@@ -252,7 +256,7 @@ ABIArgInfo MipsABIInfo::classifyArgumentType(QualType Ty, uint64_t &Offset,
       TySize < 256) {
     unsigned NumArgSlots = 8;
     uint64_t SlotsUsed = CurrOffset / MinABIStackAlignInBytes;
-    if (SlotsUsed + 2 <= NumArgSlots)
+    if (!IsSoftFloat && SlotsUsed + 2 <= NumArgSlots)
       // Claim 2 slots. Only a `_Complex float` needs this,
       // a `_Complex double` is already two slots.
       Offset = CurrOffset + 2 * MinABIStackAlignInBytes;
@@ -362,11 +366,13 @@ ABIArgInfo MipsABIInfo::classifyComplexReturnType(QualType RetTy,
   // `_Complex long long` is returned in 2 GPRs. For older ABI versions all
   // `_Complex {integer}` types are returned in 2 GPRs.
   uint64_t RegisterWidth = MinABIStackAlignInBytes * 8;
-  if (!isComplexGnuABI() || RetTy->isFloatingType() || Size > RegisterWidth)
+  if (!isComplexGnuABI() || (RetTy->isFloatingType() && !IsSoftFloat) ||
+      Size > RegisterWidth)
     return ABIArgInfo::getDirect();
 
   // Match GCC for `_Complex int`, `_Complex short` and `_Complex char` by
-  // packing the real and imaginary field into one GPR.
+  // packing the real and imaginary field into one GPR. With soft-float GCC
+  // does the same for `_Complex float` on N32 and N64.
   return ABIArgInfo::getDirect(llvm::IntegerType::get(getVMContext(), Size));
 }
 
