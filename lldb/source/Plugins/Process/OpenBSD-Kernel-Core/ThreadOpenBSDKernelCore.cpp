@@ -13,7 +13,11 @@
 #include "lldb/Utility/Log.h"
 
 #include "ProcessOpenBSDKernelCore.h"
+#include "Register/Common/RegisterInfo_arm.h"
+#include "Register/OpenBSD/RegisterInfoOpenBSD_i386.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_x86_64.h"
+#include "RegisterContextOpenBSDKernelCore_arm.h"
+#include "RegisterContextOpenBSDKernelCore_i386.h"
 #include "RegisterContextOpenBSDKernelCore_x86_64.h"
 
 using namespace lldb;
@@ -54,6 +58,16 @@ ThreadOpenBSDKernelCore::CreateRegisterContextForFrame(StackFrame *frame) {
     ArchSpec arch = process->GetTarget().GetArchitecture();
 
     switch (arch.GetMachine()) {
+    case llvm::Triple::arm:
+      m_thread_reg_ctx_sp =
+          std::make_shared<RegisterContextOpenBSDKernelCore_arm>(
+              *this, std::make_unique<RegisterInfo_arm>(arch), m_pcb);
+      break;
+    case llvm::Triple::x86:
+      m_thread_reg_ctx_sp =
+          std::make_shared<RegisterContextOpenBSDKernelCore_i386>(
+              *this, new RegisterInfoOpenBSD_i386(arch), m_pcb, m_savectx);
+      break;
     case llvm::Triple::x86_64:
       m_thread_reg_ctx_sp =
           std::make_shared<RegisterContextOpenBSDKernelCore_x86_64>(
@@ -75,6 +89,9 @@ ThreadOpenBSDKernelCore::CreateRegisterContextForFrame(StackFrame *frame) {
 std::optional<lldb::addr_t> ThreadOpenBSDKernelCore::ReadSavedStackPointer(
     ProcessOpenBSDKernelCore &process, lldb::addr_t pcb_addr) {
   switch (process.GetTarget().GetArchitecture().GetMachine()) {
+  case llvm::Triple::x86:
+    return RegisterContextOpenBSDKernelCore_i386::ReadSavedStackPointer(
+        process, pcb_addr);
   case llvm::Triple::x86_64:
     return RegisterContextOpenBSDKernelCore_x86_64::ReadSavedStackPointer(
         process, pcb_addr);
