@@ -36,8 +36,10 @@ class CCIfSpecialCallingConv<string CC, CCAction A>
                "MipsCCState::" # CC, A>;
 
 // For soft-float, f128 values are returned in R2_64 and R4_64 rather than
-// R2_64 and R3_64.
+// R2_64 and R3_64. A structure that holds a long double is returned in R2_64
+// and R3_64 though, to match GCC.
 def RetCC_F128SoftFloat : CallingConv<[
+  CCIfInReg<CCAssignToReg<[R2_64, R3_64]>>,
   CCAssignToReg<[R2_64, R4_64]>
 ]>;
 
@@ -203,6 +205,15 @@ def CC_MipsN_VarArg : CallingConv<[
   CCIfType<[i64, f64], CCAssignToStack<8, 8>>
 ]>;
 
+// For soft-float, GCC returns a structure that has one or two floating-point
+// fields in $2 and $4, each field as if it was returned on its own: a float
+// in the low 32 bits of its register. Clang marks such returns inreg, and the
+// fields arrive here as an i32 for a float and an i64 for a double.
+def RetCC_MipsN_SoftFloatStruct : CallingConv<[
+  CCIfType<[i32], CCAssignToReg<[R2, R4]>>,
+  CCIfType<[i64], CCAssignToReg<[R2_64, R4_64]>>
+]>;
+
 def RetCC_MipsN : CallingConv<[
   // f128 needs to be handled similarly to f32 and f64. However, f128 is not
   // legal and is lowered to i128 which is further lowered to a pair of i64's.
@@ -216,6 +227,10 @@ def RetCC_MipsN : CallingConv<[
   // N32, long double is equivalent to double.
   CCIfSubtargetNot<"isSingleFloat()",
       CCIfType<[i64], CCIfOrigArgWasF128<CCDelegateTo<RetCC_F128>>>>,
+
+  CCIfSubtarget<"useSoftFloat()",
+      CCIfInReg<CCIfOrigArgWasFloat<
+          CCDelegateTo<RetCC_MipsN_SoftFloatStruct>>>>,
 
   // Aggregate returns are positioned at the lowest address in the slot for
   // both little and big-endian targets. When passing in registers, this
