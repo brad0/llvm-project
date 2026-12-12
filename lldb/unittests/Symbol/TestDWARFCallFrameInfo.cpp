@@ -15,6 +15,7 @@
 #include "Register/Arch/RegisterContext_x86.h"
 #include "TestingSupport/SubsystemRAII.h"
 #include "TestingSupport/TestUtilities.h"
+#include "Utility/SPARC_DWARF_Registers.h"
 
 #include "lldb/Core/Module.h"
 #include "lldb/Core/ModuleSpec.h"
@@ -379,6 +380,101 @@ Symbols:
 
 TEST_F(DWARFCallFrameInfoTest, ValOffset_dwarf3) {
   TestValOffset(DWARFCallFrameInfo::DWARF, "debug_frame3");
+}
+
+// Test that DW_CFA_GNU_window_save, which follows a SPARC save instruction,
+// moves the caller's outs to the ins and saves the caller's locals and ins in
+// the register save area at the CFA.
+TEST_F(DWARFCallFrameInfoTest, SPARCWindowSave_dwarf4) {
+  auto ExpectedFile = TestFile::fromYaml(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2MSB
+  Type:            ET_DYN
+  Machine:         EM_SPARCV9
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x4
+    # save %sp, -176, %sp; nop; ret; restore
+    Content:         9DE3BF500100000081C7E00881E80000
+  - Name:            .debug_frame
+    Type:            SHT_PROGBITS
+    AddressAlign:    0x8
+#00000000 00000014 ffffffff CIE
+#  Format:                DWARF32
+#  Version:               4
+#  Augmentation:          ""
+#  Address size:          8
+#  Segment desc size:     0
+#  Code alignment factor: 4
+#  Data alignment factor: -8
+#  Return address column: 15
+#
+#  DW_CFA_def_cfa: O6 +2047
+#  DW_CFA_nop:
+#  DW_CFA_nop:
+#  DW_CFA_nop:
+#  DW_CFA_nop:
+#  DW_CFA_nop:
+#
+#00000018 0000001c 00000000 FDE cie=00000000 pc=00001000...00001010
+#  Format:       DWARF32
+#  DW_CFA_advance_loc: 4
+#  DW_CFA_def_cfa_register: I6
+#  DW_CFA_GNU_window_save:
+#  DW_CFA_register: O7 I7
+#  DW_CFA_nop:
+    Content:         00000014FFFFFFFF0400080004780F0C0EFF0F00000000000000001C0000000000000000000010000000000000000010410D1E2D090F1F00
+Symbols:
+  - Name:            window_save
+    Type:            STT_FUNC
+    Section:         .text
+    Value:           0x1000
+    Size:            0x10
+    Binding:         STB_GLOBAL
+...
+)");
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+
+  auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+  SectionList *list = module_sp->GetSectionList();
+  ASSERT_NE(nullptr, list);
+
+  auto section_sp = list->FindSectionByType(eSectionTypeDWARFDebugFrame, false);
+  ASSERT_NE(nullptr, section_sp);
+
+  DWARFCallFrameInfo cfi(*module_sp->GetObjectFile(), section_sp,
+                         DWARFCallFrameInfo::DWARF);
+
+  const Symbol *sym =
+      module_sp->FindFirstSymbolWithNameAndType("window_save", eSymbolTypeAny);
+  ASSERT_NE(nullptr, sym);
+
+  std::unique_ptr<UnwindPlan> plan_up = cfi.GetUnwindPlan(sym->GetAddress());
+  ASSERT_TRUE(plan_up);
+  ASSERT_EQ(2, plan_up->GetRowCount());
+
+  UnwindPlan::Row row0;
+  row0.SetOffset(0);
+  row0.GetCFAValue().SetIsRegisterPlusOffset(sparc_dwarf::dwarf_o6, 2047);
+  EXPECT_THAT(plan_up->GetRowAtIndex(0), testing::Pointee(row0));
+
+  UnwindPlan::Row row1;
+  row1.SetOffset(4);
+  row1.GetCFAValue().SetIsRegisterPlusOffset(sparc_dwarf::dwarf_i6, 2047);
+  for (uint32_t reg = sparc_dwarf::dwarf_o0; reg <= sparc_dwarf::dwarf_o7;
+       ++reg)
+    row1.SetRegisterLocationToRegister(
+        reg, reg + sparc_dwarf::dwarf_i0 - sparc_dwarf::dwarf_o0, false);
+  for (uint32_t reg = sparc_dwarf::dwarf_l0; reg <= sparc_dwarf::dwarf_i7;
+       ++reg)
+    row1.SetRegisterLocationToAtCFAPlusOffset(
+        reg, (reg - sparc_dwarf::dwarf_l0) * 8, false);
+  EXPECT_THAT(plan_up->GetRowAtIndex(1), testing::Pointee(row1));
 }
 
 // Test that we correctly handle invalid FDE entries that have CIE ID values

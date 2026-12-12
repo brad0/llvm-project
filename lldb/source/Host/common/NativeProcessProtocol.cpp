@@ -515,6 +515,7 @@ NativeProcessProtocol::GetSoftwareBreakpointTrapOpcode(size_t size_hint) {
   static const uint8_t g_riscv_opcode_c[] = {0x02, 0x90};           // c.ebreak
   static const uint8_t g_loongarch_opcode[] = {0x05, 0x00, 0x2a,
                                                0x00}; // break 0x5
+  static const uint8_t g_sparc_opcode[] = {0x91, 0xd0, 0x20, 0x01}; // ta 1
 
   switch (GetArchitecture().GetMachine()) {
   case llvm::Triple::aarch64:
@@ -555,6 +556,10 @@ NativeProcessProtocol::GetSoftwareBreakpointTrapOpcode(size_t size_hint) {
   case llvm::Triple::loongarch32:
   case llvm::Triple::loongarch64:
     return llvm::ArrayRef(g_loongarch_opcode);
+
+  case llvm::Triple::sparc:
+  case llvm::Triple::sparcv9:
+    return llvm::ArrayRef(g_sparc_opcode);
 
   default:
     return llvm::createStringError(llvm::inconvertibleErrorCode(),

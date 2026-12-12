@@ -119,6 +119,21 @@ public:
   // "pc".
   virtual bool CodeAddressIsValid(lldb::addr_t pc) = 0;
 
+  /// Return the offset from the value of the return address register to the
+  /// address where the caller resumes. This is non-zero on SPARC, where a call
+  /// saves its own address and the caller resumes after the call and its delay
+  /// slot.
+  virtual uint64_t GetReturnAddressOffset() const { return 0; }
+
+  /// Fix up the value of a register that the unwinder reads from, or writes
+  /// to, the place in memory where it was saved. The operation is applied to
+  /// the value read from memory and to the value about to be written, so it
+  /// must be its own inverse. OpenBSD/sparc64 (StackGhost) saves the return
+  /// address of a register window XORed with a per-process cookie.
+  virtual void FixSavedRegisterValue(Thread &thread,
+                                     const RegisterInfo &reg_info,
+                                     RegisterValue &value) {}
+
   /// Some targets might use bits in a code address to indicate a mode switch.
   /// ARM uses bit zero to signify a code address is thumb, so any ARM ABI
   /// plug-ins would strip those bits.

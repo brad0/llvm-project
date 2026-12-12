@@ -1236,6 +1236,9 @@ bool RegisterContextUnwind::ReadRegisterValueFromRegisterLocation(
         reg_info, regloc.location.target_memory_location, reg_info->byte_size,
         value));
     success = error.Success();
+    if (success)
+      if (ABISP abi_sp = m_thread.GetProcess()->GetABI())
+        abi_sp->FixSavedRegisterValue(m_thread, *reg_info, value);
   } break;
   default:
     llvm_unreachable("Unknown ConcreteRegisterLocation type.");
@@ -1275,9 +1278,12 @@ bool RegisterContextUnwind::WriteRegisterValueToRegisterLocation(
   case UnwindLLDB::ConcreteRegisterLocation::eRegisterSavedAtHostMemoryLocation:
     llvm_unreachable("FIXME debugger inferior function call unwind");
   case UnwindLLDB::ConcreteRegisterLocation::eRegisterSavedAtMemoryLocation: {
+    RegisterValue saved_value = value;
+    if (ABISP abi_sp = m_thread.GetProcess()->GetABI())
+      abi_sp->FixSavedRegisterValue(m_thread, *reg_info, saved_value);
     Status error(WriteRegisterValueToMemory(
         reg_info, regloc.location.target_memory_location, reg_info->byte_size,
-        value));
+        saved_value));
     success = error.Success();
   } break;
   default:
@@ -1370,6 +1376,11 @@ bool RegisterContextUnwind::IsTrapHandler(Process *process) const {
 //     of another register number, this Kind is needed to interpret it
 //     correctly.
 //
+// \param[out] is_return_address_reg
+//     Set to true if the caller's pc was requested and the returned
+//     AbstractRegisterLocation is the location of the return address
+//     register.
+//
 // \return
 //     An empty optional indicaTes that there was an error in processing
 //     the request.
@@ -1390,12 +1401,14 @@ bool RegisterContextUnwind::IsTrapHandler(Process *process) const {
 //     will work as long as the UnwindPlans are exhaustive about what
 //     registers are volatile/non-volatile.
 std::optional<UnwindPlan::Row::AbstractRegisterLocation>
-RegisterContextUnwind::GetAbstractRegisterLocation(uint32_t lldb_regnum,
-                                                   lldb::RegisterKind &kind) {
+RegisterContextUnwind::GetAbstractRegisterLocation(
+    uint32_t lldb_regnum, lldb::RegisterKind &kind,
+    bool &is_return_address_reg) {
   RegisterNumber regnum(m_thread, eRegisterKindLLDB, lldb_regnum);
   Log *log = GetLog(LLDBLog::Unwind);
 
   kind = eRegisterKindLLDB;
+  is_return_address_reg = false;
   UnwindPlan::Row::AbstractRegisterLocation unwindplan_regloc;
 
   // First, try to find a register location via the FastUnwindPlan
@@ -1454,30 +1467,8 @@ RegisterContextUnwind::GetAbstractRegisterLocation(uint32_t lldb_regnum,
       UNWIND_LOG(log, "active row: {0}", active_row_strm.GetString());
     }
 
-    if (regnum.GetAsKind(kind) == LLDB_INVALID_REGNUM) {
-      if (kind == eRegisterKindGeneric)
-        UNWIND_LOG(log,
-                   "could not convert lldb regnum {0} ({1}) into "
-                   "eRegisterKindGeneric reg numbering scheme",
-                   regnum.GetName(), regnum.GetAsKind(eRegisterKindLLDB));
-      else
-        UNWIND_LOG(log,
-                   "could not convert lldb regnum {0} ({1}) into {2} "
-                   "RegisterKind reg numbering scheme",
-                   regnum.GetName(), regnum.GetAsKind(eRegisterKindLLDB), kind);
-      if (active_row && active_row->GetUnspecifiedRegistersAreUndefined()) {
-        UNWIND_LOG(
-            log,
-            "marking register {0} ({1}) as Undefined (volatile) in this "
-            "stack frame because this row is UnspecifiedRegistersAreUndefined.",
-            regnum.GetName(), regnum.GetAsKind(eRegisterKindLLDB));
-        unwindplan_regloc.SetUndefined();
-        return unwindplan_regloc;
-      }
-      return {};
-    }
-
-    if (regnum.IsValid() && active_row &&
+    if (regnum.IsValid() && regnum.GetAsKind(kind) != LLDB_INVALID_REGNUM &&
+        active_row &&
         active_row->GetRegisterInfo(regnum.GetAsKind(kind),
                                     unwindplan_regloc)) {
       UNWIND_LOG(
@@ -1556,6 +1547,7 @@ RegisterContextUnwind::GetAbstractRegisterLocation(uint32_t lldb_regnum,
           // IsSame register location, it will try to read pc.
           if (unwindplan_regloc.IsSame())
             unwindplan_regloc.SetInRegister(return_address_reg.GetAsKind(kind));
+          is_return_address_reg = true;
           return unwindplan_regloc;
         } else {
           // No unwind rule for the return address reg on frame 0, or an
@@ -1564,11 +1556,39 @@ RegisterContextUnwind::GetAbstractRegisterLocation(uint32_t lldb_regnum,
           // etc) has a save location for the RA reg.
           if (BehavesLikeZerothFrame()) {
             unwindplan_regloc.SetInRegister(return_address_reg.GetAsKind(kind));
+            is_return_address_reg = true;
             return unwindplan_regloc;
           }
         }
       }
     }
+
+    // The pc may have no number in the UnwindPlan's register kind (e.g. SPARC
+    // has no DWARF number for it), so this is checked after looking for the
+    // return address register.
+    if (regnum.GetAsKind(kind) == LLDB_INVALID_REGNUM) {
+      if (kind == eRegisterKindGeneric)
+        UNWIND_LOG(log,
+                   "could not convert lldb regnum {0} ({1}) into "
+                   "eRegisterKindGeneric reg numbering scheme",
+                   regnum.GetName(), regnum.GetAsKind(eRegisterKindLLDB));
+      else
+        UNWIND_LOG(log,
+                   "could not convert lldb regnum {0} ({1}) into {2} "
+                   "RegisterKind reg numbering scheme",
+                   regnum.GetName(), regnum.GetAsKind(eRegisterKindLLDB), kind);
+      if (active_row && active_row->GetUnspecifiedRegistersAreUndefined()) {
+        UNWIND_LOG(
+            log,
+            "marking register {0} ({1}) as Undefined (volatile) in this "
+            "stack frame because this row is UnspecifiedRegistersAreUndefined.",
+            regnum.GetName(), regnum.GetAsKind(eRegisterKindLLDB));
+        unwindplan_regloc.SetUndefined();
+        return unwindplan_regloc;
+      }
+      return {};
+    }
+
     if (active_row && active_row->GetUnspecifiedRegistersAreUndefined()) {
       UNWIND_LOG(
           log,
@@ -1646,8 +1666,10 @@ RegisterContextUnwind::SavedLocationForRegister(
   }
 
   RegisterKind abs_regkind;
+  bool is_return_address_reg;
   std::optional<UnwindPlan::Row::AbstractRegisterLocation> abs_regloc =
-      GetAbstractRegisterLocation(lldb_regnum, abs_regkind);
+      GetAbstractRegisterLocation(lldb_regnum, abs_regkind,
+                                  is_return_address_reg);
 
   if (!abs_regloc)
     return UnwindLLDB::RegisterSearchResult::eRegisterNotFound;
@@ -1661,6 +1683,37 @@ RegisterContextUnwind::SavedLocationForRegister(
 
   ExecutionContext exe_ctx(m_thread.shared_from_this());
   Process *process = exe_ctx.GetProcessPtr();
+
+  // The caller's pc is the value of the return address register, plus the
+  // offset from it to where the caller resumes on targets such as SPARC.
+  if (is_return_address_reg && abs_regloc->IsInOtherRegister()) {
+    ABI *abi = process ? process->GetABI().get() : nullptr;
+    if (uint64_t offset = abi ? abi->GetReturnAddressOffset() : 0) {
+      RegisterNumber row_regnum(m_thread, abs_regkind,
+                                abs_regloc->GetRegisterNumber());
+      if (row_regnum.GetAsKind(eRegisterKindLLDB) == LLDB_INVALID_REGNUM) {
+        UNWIND_LOG(log,
+                   "could not supply caller's {0} ({1}) location - was in the "
+                   "return address reg but could not convert that regnum",
+                   regnum.GetName(), regnum.GetAsKind(eRegisterKindLLDB));
+        return UnwindLLDB::RegisterSearchResult::eRegisterNotFound;
+      }
+      regloc.type =
+          UnwindLLDB::ConcreteRegisterLocation::eRegisterIsRegisterPlusOffset;
+      regloc.location.reg_plus_offset.register_number =
+          row_regnum.GetAsKind(eRegisterKindLLDB);
+      regloc.location.reg_plus_offset.offset = offset;
+      m_registers[regnum.GetAsKind(eRegisterKindLLDB)] = regloc;
+      UNWIND_LOG(log,
+                 "supplying caller's register {0} ({1}), value is register {2} "
+                 "({3}) plus offset {4}",
+                 regnum.GetName(), regnum.GetAsKind(eRegisterKindLLDB),
+                 row_regnum.GetName(), row_regnum.GetAsKind(eRegisterKindLLDB),
+                 offset);
+      return UnwindLLDB::RegisterSearchResult::eRegisterFound;
+    }
+  }
+
   // abs_regloc has valid contents about where to retrieve the register
   if (abs_regloc->IsUnspecified()) {
     lldb_private::UnwindLLDB::ConcreteRegisterLocation new_regloc = {};
@@ -2202,12 +2255,16 @@ bool RegisterContextUnwind::ReadFrameAddress(
     RegisterNumber cfa_reg(m_thread, row_register_kind,
                            fa.GetRegisterNumber());
     if (ReadGPRValue(cfa_reg, cfa_reg_contents)) {
-      if (!CallFrameAddressIsValid(abi_sp, cfa_reg_contents)) {
-        UNWIND_LOG(
-            log,
-            "Got an invalid CFA register value - reg {0} ({1}), value {2:x}",
-            cfa_reg.GetName(), cfa_reg.GetAsKind(eRegisterKindLLDB),
-            cfa_reg_contents);
+      // A register value of 0 or 1 marks the end of the stack. Let the ABI
+      // check the CFA instead of the register, which can hold a biased value
+      // such as the SPARC V9 stack pointer.
+      if (!CallFrameAddressIsValid(nullptr, cfa_reg_contents) ||
+          !CallFrameAddressIsValid(abi_sp, cfa_reg_contents + fa.GetOffset())) {
+        UNWIND_LOG(log,
+                   "Got an invalid CFA register value - reg {0} ({1}), value "
+                   "{2:x}, offset {3}",
+                   cfa_reg.GetName(), cfa_reg.GetAsKind(eRegisterKindLLDB),
+                   cfa_reg_contents, fa.GetOffset());
         return false;
       }
       address = cfa_reg_contents + fa.GetOffset();
