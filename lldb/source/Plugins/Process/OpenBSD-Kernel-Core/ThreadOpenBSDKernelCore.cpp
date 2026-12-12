@@ -14,9 +14,11 @@
 
 #include "ProcessOpenBSDKernelCore.h"
 #include "Register/Common/RegisterInfo_arm.h"
+#include "Register/Common/RegisterInfo_arm64.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_i386.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_x86_64.h"
 #include "RegisterContextOpenBSDKernelCore_arm.h"
+#include "RegisterContextOpenBSDKernelCore_arm64.h"
 #include "RegisterContextOpenBSDKernelCore_i386.h"
 #include "RegisterContextOpenBSDKernelCore_x86_64.h"
 
@@ -58,6 +60,11 @@ ThreadOpenBSDKernelCore::CreateRegisterContextForFrame(StackFrame *frame) {
     ArchSpec arch = process->GetTarget().GetArchitecture();
 
     switch (arch.GetMachine()) {
+    case llvm::Triple::aarch64:
+      m_thread_reg_ctx_sp =
+          std::make_shared<RegisterContextOpenBSDKernelCore_arm64>(
+              *this, std::make_unique<RegisterInfo_arm64>(arch, 0), m_pcb);
+      break;
     case llvm::Triple::arm:
       m_thread_reg_ctx_sp =
           std::make_shared<RegisterContextOpenBSDKernelCore_arm>(
