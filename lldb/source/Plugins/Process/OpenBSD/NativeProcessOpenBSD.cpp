@@ -58,7 +58,7 @@ static Status EnsureFDFlags(int fd, int flags) {
 static llvm::Error CheckArchitectureSupported() {
 #if defined(__aarch64__) || defined(__arm__) || defined(__i386__) ||           \
     defined(__powerpc__) || (defined(__riscv) && __riscv_xlen == 64) ||        \
-    defined(__x86_64__)
+    defined(__sparc64__) || defined(__x86_64__)
   return llvm::Error::success();
 #else
   return llvm::createStringError(
@@ -394,8 +394,8 @@ Status NativeProcessOpenBSD::Resume(const ResumeActionList &resume_actions) {
 #if defined(PT_STEP) && !defined(__arm__)
     req = PT_STEP;
 #else
-    // Without PT_STEP (on arm and riscv64), put breakpoints on the possible
-    // next instructions and continue.
+    // Without PT_STEP (on arm, riscv64 and sparc64), put breakpoints on the
+    // possible next instructions and continue.
     Status error = SetupSoftwareSingleStepping(*step_thread);
     if (error.Fail()) {
       RemoveStepBreakpoints();
