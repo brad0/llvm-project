@@ -30,6 +30,7 @@
 #include "Register/NetBSD/RegisterInfoNetBSD_i386.h"
 #include "Register/NetBSD/RegisterInfoNetBSD_x86_64.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_i386.h"
+#include "Register/OpenBSD/RegisterInfoOpenBSD_sparc64.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_x86_64.h"
 #include "RegisterContextELFCore_arm.h"
 #include "RegisterContextELFCore_arm64.h"
@@ -42,6 +43,7 @@
 #include "RegisterContextELFCore_x86.h"
 #include "RegisterContextLinuxCore_x86.h"
 #include "RegisterContextOpenBSDCore_powerpc.h"
+#include "RegisterContextOpenBSDCore_sparc64.h"
 #include "ThreadElfCore.h"
 
 #include <memory>
@@ -160,6 +162,9 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
       case llvm::Triple::ppc64:
         reg_interface = new RegisterInfo_ppc64(arch);
         break;
+      case llvm::Triple::sparcv9:
+        reg_interface = new RegisterInfoOpenBSD_sparc64(arch);
+        break;
       case llvm::Triple::x86:
         reg_interface = new RegisterInfoOpenBSD_i386(arch);
         break;
@@ -221,6 +226,12 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
     case llvm::Triple::ppc64le:
       m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_ppc64le>(
           *this, reg_interface, m_gpregset_data, m_notes);
+      break;
+    case llvm::Triple::sparcv9:
+      if (is_openbsd)
+        m_thread_reg_ctx_sp =
+            std::make_shared<RegisterContextOpenBSDCore_sparc64>(
+                *this, reg_interface, m_gpregset_data, m_notes);
       break;
     case llvm::Triple::systemz:
       m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_s390x>(
