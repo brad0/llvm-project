@@ -772,6 +772,11 @@ void X86AsmBackend::relaxInstruction(MCInst &Inst,
                                      const MCSubtargetInfo &STI) const {
   // The only relaxations X86 does is from a 1byte pcrel to a 4byte pcrel.
   bool Is16BitMode = STI.hasFeature(X86::Is16Bit);
+  // A data16 or data32 prefix on a branch sets its operand size, and so the
+  // size of the displacement of the relaxed branch.
+  if ((Inst.getFlags() & X86::IP_HAS_DATA_PREFIX) &&
+      isRelaxableBranch(Inst.getOpcode()) && !STI.hasFeature(X86::Is64Bit))
+    Is16BitMode = !Is16BitMode;
   unsigned RelaxedOp = getRelaxedOpcode(Inst, Is16BitMode);
   assert(RelaxedOp != Inst.getOpcode());
   Inst.setOpcode(RelaxedOp);

@@ -1450,9 +1450,10 @@ PrefixKind X86MCCodeEmitter::emitOpcodePrefix(int MemOperand, const MCInst &MI,
                                               SmallVectorImpl<char> &CB) const {
   uint64_t TSFlags = Desc.TSFlags;
 
-  // Emit the operand size opcode prefix as needed.
-  if ((TSFlags & X86II::OpSizeMask) ==
-      (STI.hasFeature(X86::Is16Bit) ? X86II::OpSize32 : X86II::OpSize16))
+  // Emit the operand size opcode prefix as needed, or for a data16 or data32
+  // prefix written on the instruction.
+  if (X86II::needsOpSizePrefix(TSFlags, STI.hasFeature(X86::Is16Bit)) ||
+      (MI.getFlags() & X86::IP_HAS_DATA_PREFIX))
     emitByte(0x66, CB);
 
   // Emit the LOCK opcode prefix.

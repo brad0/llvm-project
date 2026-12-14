@@ -92,7 +92,22 @@ class X86AsmParser : public MCTargetAsmParser {
   const X86MCOptions &CLOpts;
   ParseInstructionInfo *InstInfo;
   bool Code16GCC;
+  // data16 or data32 written before the instruction on the same line. In
+  // 16-bit and 32-bit mode: the mode with the operand size it gives,
+  // X86::Is16Bit or X86::Is32Bit, in which the instruction is matched. In
+  // 64-bit mode: X86::Is64Bit.
   unsigned ForcedDataPrefix = 0;
+  // While such an instruction is matched: the mode to go back to before it is
+  // emitted.
+  unsigned DataPrefixOrigMode = 0;
+  // The mnemonic written after such a prefix, if it was changed for the
+  // operand size the prefix gives.
+  StringRef DataPrefixMnemonic;
+  // While an instruction with such a prefix is matched in the current mode to
+  // find out if the prefix is redundant: nothing is emitted or reported, and
+  // the opcode the instruction gets is kept here.
+  bool DataPrefixTrial = false;
+  unsigned DataPrefixTrialOpcode = 0;
 
   enum OpcodePrefix {
     OpcodePrefix_Default,
@@ -1237,6 +1252,10 @@ private:
     if (MatchingInlineAsm) {
       return false;
     }
+    // Nothing is reported while an instruction with a data16 or data32 prefix
+    // is matched to find out if the prefix is redundant.
+    if (DataPrefixTrial)
+      return true;
     return Parser.Error(L, Msg, Range);
   }
 
@@ -1363,6 +1382,8 @@ private:
   bool getIntelSizedMnemonic(const OperandVector &Operands,
                              SmallVectorImpl<char> &ATTMnemonic);
 
+  bool isDataPrefixRedundant(OperandVector &Operands);
+
   bool omitRegisterFromClobberLists(MCRegister Reg) override;
 
   /// Parses AVX512 specific operand primitives: masked registers ({%k<NUM>}, {z})
@@ -1393,6 +1414,13 @@ private:
     setAvailableFeatures(FB);
 
     assert(FeatureBitset({mode}) == (STI.getFeatureBits() & AllModes));
+  }
+
+  /// Go back to the original mode after matching an instruction with a data16
+  /// or data32 prefix.
+  void restoreModeAfterDataPrefix() {
+    if (DataPrefixOrigMode)
+      SwitchMode(std::exchange(DataPrefixOrigMode, 0));
   }
 
   unsigned getPointerWidth() {
@@ -3475,6 +3503,8 @@ bool X86AsmParser::parseInstruction(ParseInstructionInfo &Info, StringRef Name,
   ForcedDispEncoding = DispEncoding_Default;
   UseApxExtendedReg = false;
   ForcedNoFlag = false;
+  ForcedDataPrefix = 0;
+  DataPrefixMnemonic = {};
 
   // Parse pseudo prefixes.
   while (true) {
@@ -3729,13 +3759,15 @@ bool X86AsmParser::parseInstruction(ParseInstructionInfo &Info, StringRef Name,
   // repz repnz <insn>    ; GAS errors for the use of two similar prefixes
   // lock addq %rax, %rbx ; Destination operand must be of memory type
   // xacquire <insn>      ; xacquire must be accompanied by 'lock'
-  bool IsPrefix =
-      StringSwitch<bool>(Name)
-          .Cases({"cs", "ds", "es", "fs", "gs", "ss"}, true)
-          .Cases({"rex64", "data32", "data16", "addr32", "addr16"}, true)
-          .Cases({"xacquire", "xrelease"}, true)
-          .Cases({"acquire", "release"}, isParsingIntelSyntax())
-          .Default(false);
+  auto isPrefix = [&](StringRef N) {
+    return StringSwitch<bool>(N)
+        .Cases({"cs", "ds", "es", "fs", "gs", "ss"}, true)
+        .Cases({"rex64", "data32", "data16", "addr32", "addr16"}, true)
+        .Cases({"xacquire", "xrelease"}, true)
+        .Cases({"acquire", "release"}, isParsingIntelSyntax())
+        .Default(false);
+  };
+  bool IsPrefix = isPrefix(Name);
 
   auto isLockRepeatNtPrefix = [](StringRef N) {
     return StringSwitch<bool>(N)
@@ -3791,20 +3823,41 @@ bool X86AsmParser::parseInstruction(ParseInstructionInfo &Info, StringRef Name,
       return Error(NameLoc, "'data32' is not supported in 64-bit mode");
     // Hack to 'data16' for the table lookup.
     PatchedName = "data16";
+  }
 
-    if (getLexer().isNot(AsmToken::EndOfStatement)) {
-      StringRef Next = Parser.getTok().getString();
+  // data16 or data32 followed by an instruction on the same line sets the
+  // operand size of the instruction, as in GNU as. Followed by another prefix,
+  // it stays a prefix on its own.
+  if (PatchedName == "data16" && getLexer().is(AsmToken::Identifier)) {
+    StringRef Next = Parser.getTok().getString();
+    if (!isPrefix(Next) && !isLockRepeatNtPrefix(Next.lower())) {
       getLexer().Lex();
-      // data32 effectively changes the instruction suffix.
-      // TODO Generalize.
-      if (Next == "callw")
-        Next = "calll";
-      if (Next == "ljmpw")
-        Next = "ljmpl";
-
+      ForcedDataPrefix = is16BitMode()   ? X86::Is32Bit
+                         : is32BitMode() ? X86::Is16Bit
+                                         : X86::Is64Bit;
+      StringRef Written = Next;
+      // The prefix also sets the size of the displacement or offset of a
+      // direct call or jump with a size suffix.
+      if (getLexer().isNot(AsmToken::Star)) {
+        if (ForcedDataPrefix == X86::Is32Bit)
+          Next = StringSwitch<StringRef>(Next)
+                     .Case("callw", "calll")
+                     .Case("jmpw", "jmpl")
+                     .Case("lcallw", "lcalll")
+                     .Case("ljmpw", "ljmpl")
+                     .Default(Next);
+        else if (ForcedDataPrefix == X86::Is16Bit)
+          Next = StringSwitch<StringRef>(Next)
+                     .Case("calll", "callw")
+                     .Case("jmpl", "jmpw")
+                     .Case("lcalll", "lcallw")
+                     .Case("ljmpl", "ljmpw")
+                     .Default(Next);
+      }
+      if (Next != Written)
+        DataPrefixMnemonic = Written;
       Name = Next;
       PatchedName = Name;
-      ForcedDataPrefix = X86::Is32Bit;
       IsPrefix = false;
     }
   }
@@ -4164,6 +4217,10 @@ bool X86AsmParser::processInstruction(MCInst &Inst, const OperandVector &Ops) {
 
 bool X86AsmParser::validateInstruction(MCInst &Inst, const OperandVector &Ops) {
   using namespace X86;
+  // Nothing is reported while an instruction with a data16 or data32 prefix is
+  // matched to find out if the prefix is redundant.
+  if (DataPrefixTrial)
+    return false;
   const MCRegisterInfo *MRI = getContext().getRegisterInfo();
   unsigned Opcode = Inst.getOpcode();
   uint64_t TSFlags = MII.get(Opcode).TSFlags;
@@ -4387,6 +4444,53 @@ void X86AsmParser::applyLVILoadHardeningMitigation(MCInst &Inst,
 
 void X86AsmParser::emitInstruction(MCInst &Inst, OperandVector &Operands,
                                    MCStreamer &Out) {
+  // An instruction with a data16 or data32 prefix matched to find out if the
+  // prefix is redundant is not emitted.
+  if (DataPrefixTrial) {
+    DataPrefixTrialOpcode = Inst.getOpcode();
+    return;
+  }
+
+  // An instruction with a data16 or data32 prefix is emitted in the current
+  // mode. As in GNU as, the prefix is dropped from jcxz, jecxz, jrcxz, loop,
+  // loope and loopne with a warning.
+  if (DataPrefixOrigMode) {
+    restoreModeAfterDataPrefix();
+    unsigned Opc = Inst.getOpcode();
+    if (Opc == X86::JCXZ || Opc == X86::JECXZ || Opc == X86::JRCXZ ||
+        Opc == X86::LOOP || Opc == X86::LOOPE || Opc == X86::LOOPNE) {
+      StringRef Mnemonic = static_cast<X86Operand &>(*Operands[0]).getToken();
+      Warning(Inst.getLoc(), Twine("skipping '") +
+                                 (is16BitMode() ? "data32" : "data16") +
+                                 "' prefix on '" + Mnemonic + "'");
+    } else if (is64BitMode()) {
+      // In 64-bit mode, data16 stays a prefix on its own before an
+      // instruction whose operand size does not need it.
+      if (!X86II::needsOpSizePrefix(MII.get(Opc).TSFlags,
+                                    /*Is16BitMode=*/false)) {
+        MCInst Prefix;
+        Prefix.setOpcode(X86::DATA16_PREFIX);
+        Prefix.setLoc(Inst.getLoc());
+        Out.emitInstruction(Prefix, getSTI());
+      }
+    } else {
+      // Matching in the other mode gives a near direct branch the displacement
+      // size from the prefix, as in GNU as, except for xbegin.
+      if (Opc == X86::XBEGIN_2 && is16BitMode())
+        Inst.setOpcode(Opc = X86::XBEGIN_4);
+      else if (Opc == X86::XBEGIN_4 && is32BitMode())
+        Inst.setOpcode(Opc = X86::XBEGIN_2);
+      // If the operand size of the instruction does not need the operand size
+      // prefix in the current mode, the prefix stays an extra 0x66 on it. It
+      // also stays on a branch with a 16-bit or 32-bit displacement, whose
+      // mnemonic does not show the operand size.
+      if (!X86II::needsOpSizePrefix(MII.get(Opc).TSFlags, is16BitMode()) ||
+          Opc == X86::JMP_2 || Opc == X86::JMP_4 || Opc == X86::JCC_2 ||
+          Opc == X86::JCC_4 || Opc == X86::XBEGIN_2 || Opc == X86::XBEGIN_4)
+        Inst.setFlags(Inst.getFlags() | X86::IP_HAS_DATA_PREFIX);
+    }
+  }
+
   if (CLOpts.experimental_lvi_inline_asm_hardening &&
       getSTI().hasFeature(X86::FeatureLVIControlFlowIntegrity))
     applyLVICFIMitigation(Inst, Out);
@@ -4446,11 +4550,88 @@ bool X86AsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
   if (Prefixes)
     Inst.setFlags(Prefixes);
 
-  return isParsingIntelSyntax()
-             ? matchAndEmitIntelInstruction(IDLoc, Opcode, Inst, Operands, Out,
-                                            ErrorInfo, MatchingInlineAsm)
-             : matchAndEmitATTInstruction(IDLoc, Opcode, Inst, Operands, Out,
-                                          ErrorInfo, MatchingInlineAsm);
+  // In 16-bit and 32-bit mode, match an instruction with a data16 or data32
+  // prefix in the mode with the operand size from the prefix.
+  // emitInstruction() goes back to the current mode before it emits the
+  // instruction.
+  if (ForcedDataPrefix) {
+    // As in GNU as, the prefix is an error on an instruction that already has
+    // the operand size it gives.
+    if (!MatchingInlineAsm && isDataPrefixRedundant(Operands)) {
+      ForcedDataPrefix = 0;
+      return Error(IDLoc, is16BitMode() ? "redundant data32 prefix"
+                                        : "redundant data16 prefix");
+    }
+    DataPrefixOrigMode = is16BitMode()   ? X86::Is16Bit
+                         : is32BitMode() ? X86::Is32Bit
+                                         : X86::Is64Bit;
+    unsigned Mode = std::exchange(ForcedDataPrefix, 0);
+    if (Mode != X86::Is64Bit) {
+      SwitchMode(Mode);
+    } else {
+      // In 64-bit mode, data16 gives a push of an immediate without a size a
+      // 16-bit operand size, as in GNU as.
+      X86Operand &Op = static_cast<X86Operand &>(*Operands[0]);
+      if (Op.getToken() == "push" && Operands.size() == 2) {
+        auto &ImmOp = static_cast<X86Operand &>(*Operands[1]);
+        if (ImmOp.isImm() && !ImmOp.getImmSize())
+          Op.setTokenValue("pushw");
+      }
+    }
+  }
+
+  bool Failed =
+      isParsingIntelSyntax()
+          ? matchAndEmitIntelInstruction(IDLoc, Opcode, Inst, Operands, Out,
+                                         ErrorInfo, MatchingInlineAsm)
+          : matchAndEmitATTInstruction(IDLoc, Opcode, Inst, Operands, Out,
+                                       ErrorInfo, MatchingInlineAsm);
+  // Go back here if the instruction was not emitted.
+  restoreModeAfterDataPrefix();
+  return Failed;
+}
+
+/// Return true if the instruction in Operands, which has a data16 or data32
+/// prefix, already has the operand size that the prefix gives: matched as
+/// written in the current mode, it needs the operand size prefix.
+bool X86AsmParser::isDataPrefixRedundant(OperandVector &Operands) {
+  X86Operand &Op = static_cast<X86Operand &>(*Operands[0]);
+  StringRef Mnemonic = Op.getToken();
+  if (!DataPrefixMnemonic.empty())
+    Op.setTokenValue(DataPrefixMnemonic);
+  // Matching can change the size of a memory operand.
+  SmallVector<unsigned, 2> MemSizes;
+  for (const auto &O : Operands) {
+    auto &X86Op = static_cast<X86Operand &>(*O);
+    if (X86Op.isMem())
+      MemSizes.push_back(X86Op.Mem.Size);
+  }
+
+  MCInst Inst;
+  unsigned Opcode = 0;
+  uint64_t ErrorInfo = 0;
+  DataPrefixTrial = true;
+  DataPrefixTrialOpcode = 0;
+  if (isParsingIntelSyntax())
+    matchAndEmitIntelInstruction(SMLoc(), Opcode, Inst, Operands,
+                                 getParser().getStreamer(), ErrorInfo,
+                                 /*MatchingInlineAsm=*/false);
+  else
+    matchAndEmitATTInstruction(SMLoc(), Opcode, Inst, Operands,
+                               getParser().getStreamer(), ErrorInfo,
+                               /*MatchingInlineAsm=*/false);
+  DataPrefixTrial = false;
+
+  Op.setTokenValue(Mnemonic);
+  unsigned I = 0;
+  for (const auto &O : Operands) {
+    auto &X86Op = static_cast<X86Operand &>(*O);
+    if (X86Op.isMem())
+      X86Op.Mem.Size = MemSizes[I++];
+  }
+  return DataPrefixTrialOpcode &&
+         X86II::needsOpSizePrefix(MII.get(DataPrefixTrialOpcode).TSFlags,
+                                  is16BitMode());
 }
 
 void X86AsmParser::MatchFPUWaitAlias(SMLoc IDLoc, X86Operand &Op,
@@ -4538,19 +4719,11 @@ bool X86AsmParser::matchAndEmitATTInstruction(
     MCStreamer &Out, uint64_t &ErrorInfo, bool MatchingInlineAsm) {
   X86Operand &Op = static_cast<X86Operand &>(*Operands[0]);
   SMRange EmptyRange;
-  // In 16-bit mode, if data32 is specified, temporarily switch to 32-bit mode
-  // when matching the instruction.
-  if (ForcedDataPrefix == X86::Is32Bit)
-    SwitchMode(X86::Is32Bit);
   // First, try a direct match.
   FeatureBitset MissingFeatures;
   unsigned OriginalError = MatchInstruction(Operands, Inst, ErrorInfo,
                                             MissingFeatures, MatchingInlineAsm,
                                             isParsingIntelSyntax());
-  if (ForcedDataPrefix == X86::Is32Bit) {
-    SwitchMode(X86::Is16Bit);
-    ForcedDataPrefix = 0;
-  }
   switch (OriginalError) {
   default: llvm_unreachable("Unexpected match result!");
   case Match_Success:
@@ -4771,18 +4944,6 @@ bool X86AsmParser::matchAndEmitIntelInstruction(
     MCStreamer &Out, uint64_t &ErrorInfo, bool MatchingInlineAsm) {
   X86Operand &Op = static_cast<X86Operand &>(*Operands[0]);
   SMRange EmptyRange;
-  // In 16-bit mode, if data32 is specified, temporarily switch to 32-bit mode
-  // when matching the instruction. The mode must be restored before the
-  // instruction is emitted, or the 32-bit form loses its 0x66 prefix.
-  const bool ForcedData32 = ForcedDataPrefix == X86::Is32Bit;
-  auto RestoreMode = [&] {
-    if (ForcedData32) {
-      SwitchMode(X86::Is16Bit);
-      ForcedDataPrefix = 0;
-    }
-  };
-  if (ForcedData32)
-    SwitchMode(X86::Is32Bit);
   // Find one unsized memory operand, if present.
   X86Operand *UnsizedMemOp = nullptr;
   for (const auto &Op : Operands) {
@@ -4868,7 +5029,6 @@ bool X86AsmParser::matchAndEmitIntelInstruction(
 
   // If it's a bad mnemonic, all results will be the same.
   if (Match.back() == Match_MnemonicFail) {
-    RestoreMode();
     return Error(IDLoc, "invalid instruction mnemonic '" + Mnemonic + "'",
                  Op.getLocRange(), MatchingInlineAsm);
   }
@@ -4892,9 +5052,6 @@ bool X86AsmParser::matchAndEmitIntelInstruction(
         AOK_SizeDirective, UnsizedMemOp->getStartLoc(),
         /*Len=*/0, UnsizedMemOp->getMemFrontendSize());
   }
-
-  // Matching is done, so drop back to 16-bit before anything is emitted.
-  RestoreMode();
 
   // If exactly one matched, then we treat that as a successful match (and the
   // instruction will already have been filled in correctly, since the failing

@@ -439,6 +439,10 @@ void X86InstPrinterCommon::printInstFlags(const MCInst *MI, raw_ostream &O,
     else if (STI.hasFeature(X86::Is32Bit))
       O << "\taddr16\t";
   }
+
+  // data16 or data32 prefix written on the instruction.
+  if (Flags & X86::IP_HAS_DATA_PREFIX)
+    O << (STI.hasFeature(X86::Is16Bit) ? "\tdata32\t" : "\tdata16\t");
 }
 
 void X86InstPrinterCommon::printVKPair(const MCInst *MI, unsigned OpNo,

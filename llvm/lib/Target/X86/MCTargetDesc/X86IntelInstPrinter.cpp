@@ -130,6 +130,10 @@ bool X86IntelInstPrinter::printSizedInstr(const MCInst *MI, uint64_t Address,
     ModeSize = Mnemonic.starts_with("retf") || Mnemonic == "iretw" ? 32 : 64;
   else if (STI.hasFeature(X86::Is32Bit))
     ModeSize = 32;
+  // After a data16 or data32 prefix written on the instruction, the operand
+  // size from the prefix is the default.
+  if (MI->getFlags() & X86::IP_HAS_DATA_PREFIX)
+    ModeSize = ModeSize == 16 ? 32 : 16;
   if (Size == ModeSize)
     return false;
 

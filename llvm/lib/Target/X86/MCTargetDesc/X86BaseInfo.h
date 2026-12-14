@@ -65,6 +65,9 @@ enum IPREFIXES {
   IP_USE_EVEX = 1U << 11,
   IP_USE_DISP8 = 1U << 12,
   IP_USE_DISP32 = 1U << 13,
+  // A data16 or data32 prefix written on the instruction: the encoding has a
+  // 0x66 prefix.
+  IP_HAS_DATA_PREFIX = 1U << 14,
 };
 
 enum OperandType : unsigned {
@@ -882,6 +885,12 @@ enum : uint64_t {
 /// \returns true if the instruction with given opcode is a prefix.
 inline bool isPrefix(uint64_t TSFlags) {
   return (TSFlags & X86II::FormMask) == PrefixByte;
+}
+
+/// \returns true if the operand size of the instruction needs the operand
+/// size prefix (0x66) in the given mode.
+inline bool needsOpSizePrefix(uint64_t TSFlags, bool Is16BitMode) {
+  return (TSFlags & OpSizeMask) == (Is16BitMode ? OpSize32 : OpSize16);
 }
 
 /// \returns true if the instruction with given opcode is a pseudo.

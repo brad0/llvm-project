@@ -12,8 +12,10 @@ data32 push 8
 // CHECK-SAME: encoding: [0x66,0x68,0x34,0x12,0x00,0x00]
 data32 push 0x1234
 
-// CHECK: push eax
-// CHECK-SAME: encoding: [0x66,0x50]
+// As in GNU as, the prefix is an error on an instruction that already has a
+// 32-bit operand size.
+
+// ERR: :[[#@LINE+1]]:1: error: redundant data32 prefix
 data32 push eax
 
 // Without the prefix the operand size still comes from the mode.
