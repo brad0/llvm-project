@@ -26,6 +26,14 @@ mfhc1   $4, $f0       # CHECK: mfhc1   $4, $f0       # encoding: [0x54,0x80,0x30
                       # CHECK-NEXT:                  # <MCInst #{{[0-9]+}} MFHC1_D64_MM
 mov.d   $f0, $f2      # CHECK: mov.d   $f0, $f2      # encoding: [0x54,0x02,0x20,0x7b]
                       # CHECK-NEXT:                  # <MCInst #{{[0-9]+}} FMOV_D64_MM
+movf.d  $f0, $f2, $fcc0 # CHECK: movf.d $f0, $f2, $fcc0 # encoding: [0x54,0x02,0x02,0x20]
+                        # CHECK-NEXT:                    # <MCInst #{{[0-9]+}} MOVF_D64_MM
+movn.d  $f0, $f2, $4  # CHECK: movn.d  $f0, $f2, $4  # encoding: [0x54,0x82,0x01,0x38]
+                      # CHECK-NEXT:                  # <MCInst #{{[0-9]+}} MOVN_I_D64_MM
+movt.d  $f0, $f2, $fcc0 # CHECK: movt.d $f0, $f2, $fcc0 # encoding: [0x54,0x02,0x02,0x60]
+                        # CHECK-NEXT:                    # <MCInst #{{[0-9]+}} MOVT_D64_MM
+movz.d  $f0, $f2, $4  # CHECK: movz.d  $f0, $f2, $4  # encoding: [0x54,0x82,0x01,0x78]
+                      # CHECK-NEXT:                  # <MCInst #{{[0-9]+}} MOVZ_I_D64_MM
 mthc1   $4, $f0       # CHECK: mthc1   $4, $f0       # encoding: [0x54,0x80,0x38,0x3b]
                       # CHECK-NEXT:                  # <MCInst #{{[0-9]+}} MTHC1_D64_MM
 mul.d   $f0, $f2, $f4 # CHECK: mul.d $f0, $f2, $f4   # encoding: [0x54,0x82,0x01,0xb0]

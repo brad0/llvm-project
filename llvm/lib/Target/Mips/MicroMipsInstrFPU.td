@@ -249,6 +249,18 @@ let DecoderNamespace = "MicroMips" in {
 }
 
 let DecoderNamespace = "MicroMipsFP64" in {
+  def MOVZ_I_D64_MM : CMov_I_F_FT<"movz.d", GPR32Opnd, FGR64Opnd>,
+                      CMov_I_F_FM_MM<0x78, 1>,
+                      ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;
+  def MOVN_I_D64_MM : CMov_I_F_FT<"movn.d", GPR32Opnd, FGR64Opnd>,
+                      CMov_I_F_FM_MM<0x38, 1>,
+                      ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;
+  def MOVT_D64_MM : CMov_F_F_FT<"movt.d", FGR64Opnd, MipsCMovFP_T>,
+                    CMov_F_F_FM_MM<0x60, 1>,
+                    ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;
+  def MOVF_D64_MM : CMov_F_F_FT<"movf.d", FGR64Opnd, MipsCMovFP_F>,
+                    CMov_F_F_FM_MM<0x20, 1>,
+                    ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;
   def MTHC1_D64_MM : MTC1_64_FT<"mthc1", FGR64Opnd, GPR32Opnd>,
                      MFC1_FM_MM<0xe0>, ISA_MICROMIPS, FGR_64;
   def MFHC1_D64_MM : MFC1_FT<"mfhc1", GPR32Opnd, FGR64Opnd>,
@@ -476,3 +488,11 @@ defm : MovzPats1<GPR32, AFGR64, MOVZ_I_D32_MM, XOR_MM>,
        ISA_MICROMIPS32_NOT_MIPS32R6, FGR_32;
 defm : MovnPats<GPR32, AFGR64, MOVN_I_D32_MM, XOR_MM>,
        ISA_MICROMIPS32_NOT_MIPS32R6, FGR_32;
+
+defm : MovzPats0<GPR32, FGR64, MOVZ_I_D64_MM, SLT_MM, SLTu_MM, SLTi_MM,
+                 SLTiu_MM>,
+       ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;
+defm : MovzPats1<GPR32, FGR64, MOVZ_I_D64_MM, XOR_MM>,
+       ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;
+defm : MovnPats<GPR32, FGR64, MOVN_I_D64_MM, XOR_MM>,
+       ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;

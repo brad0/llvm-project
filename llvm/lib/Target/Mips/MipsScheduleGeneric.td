@@ -913,9 +913,11 @@ def : InstRW<[GenericWriteFPUS], (instrs MADDF_S, MSUBF_S, MADDF_D, MSUBF_D)>;
 // microMIPS
 // =========
 
-def : InstRW<[GenericWriteFPUMoveFP], (instrs MOVF_D32_MM, MOVF_S_MM,
-                                       MOVN_I_D32_MM, MOVN_I_S_MM,
-                                       MOVT_D32_MM, MOVT_S_MM, MOVZ_I_D32_MM,
+def : InstRW<[GenericWriteFPUMoveFP], (instrs MOVF_D32_MM, MOVF_D64_MM,
+                                       MOVF_S_MM, MOVN_I_D32_MM,
+                                       MOVN_I_D64_MM, MOVN_I_S_MM,
+                                       MOVT_D32_MM, MOVT_D64_MM, MOVT_S_MM,
+                                       MOVZ_I_D32_MM, MOVZ_I_D64_MM,
                                        MOVZ_I_S_MM)>;
 
 
