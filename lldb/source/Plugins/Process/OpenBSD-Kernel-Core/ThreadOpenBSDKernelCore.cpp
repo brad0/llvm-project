@@ -13,8 +13,10 @@
 #include "lldb/Utility/Log.h"
 
 #include "ProcessOpenBSDKernelCore.h"
+#include "Register/Common/RegisterInfo_arm.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_i386.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_x86_64.h"
+#include "RegisterContextOpenBSDKernelCore_arm.h"
 #include "RegisterContextOpenBSDKernelCore_i386.h"
 #include "RegisterContextOpenBSDKernelCore_x86_64.h"
 
@@ -56,6 +58,11 @@ ThreadOpenBSDKernelCore::CreateRegisterContextForFrame(StackFrame *frame) {
     ArchSpec arch = process->GetTarget().GetArchitecture();
 
     switch (arch.GetMachine()) {
+    case llvm::Triple::arm:
+      m_thread_reg_ctx_sp =
+          std::make_shared<RegisterContextOpenBSDKernelCore_arm>(
+              *this, std::make_unique<RegisterInfo_arm>(arch), m_pcb);
+      break;
     case llvm::Triple::x86:
       m_thread_reg_ctx_sp =
           std::make_shared<RegisterContextOpenBSDKernelCore_i386>(
