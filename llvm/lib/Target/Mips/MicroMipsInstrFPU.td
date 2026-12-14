@@ -63,7 +63,15 @@ def FCMP_S32_MM : MMRel, CEQS_FT<"s", FGR32, MipsAnyFPCmp>,
 }
 
 def FCMP_D32_MM : MMRel, CEQS_FT<"d", AFGR64, MipsAnyFPCmp>,
-                  CEQS_FM_MM<1>, ISA_MICROMIPS32_NOT_MIPS32R6 {
+                  CEQS_FM_MM<1>, ISA_MICROMIPS32_NOT_MIPS32R6, FGR_32 {
+  // FIXME: This is a required to work around the fact that these instructions
+  //        only use $fcc0. Ideally, MipsFPCmp nodes could be removed and the
+  //        fcc register set is used directly.
+  bits<3> fcc = 0;
+}
+
+def FCMP_D64_MM : CEQS_FT<"d", FGR64, MipsAnyFPCmp>, CEQS_FM_MM<1>,
+                  ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64 {
   // FIXME: This is a required to work around the fact that these instructions
   //        only use $fcc0. Ideally, MipsFPCmp nodes could be removed and the
   //        fcc register set is used directly.
