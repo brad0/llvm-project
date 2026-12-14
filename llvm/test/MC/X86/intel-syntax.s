@@ -65,7 +65,7 @@ main:
   lcall [rax]
 // CHECK: ljmpl *(%rax)
   jmp FWORD ptr [rax]
-// CHECK: ljmpq *(%rax)
+// CHECK: ljmpl *(%rax)
   ljmp [rax]
 // CHECK: jmp _foo
   jmp short _foo

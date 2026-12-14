@@ -1360,6 +1360,8 @@ private:
                                     uint64_t &ErrorInfo,
                                     bool MatchingInlineAsm);
 
+  unsigned getIntelIndirectBranchOpcode(StringRef Mnemonic, unsigned Size);
+
   bool omitRegisterFromClobberLists(MCRegister Reg) override;
 
   /// Parses AVX512 specific operand primitives: masked registers ({%k<NUM>}, {z})
@@ -2815,16 +2817,45 @@ uint16_t RegSizeInBits(const MCRegisterInfo &MRI, MCRegister RegNo) {
   return 0;
 }
 
+/// Return true if Name is the mnemonic of a call or jmp, near or far.
+static bool isIntelCallOrJmp(StringRef Name) {
+  return StringSwitch<bool>(Name)
+      .CasesLower({"call", "callw", "calld", "lcall"}, true)
+      .CasesLower({"jmp", "jmpw", "jmpd", "ljmp"}, true)
+      .Default(false);
+}
+
+/// Return true if Name is the mnemonic of a call, jmp, jcc, jcxz or loop.
+static bool isIntelBranch(StringRef Name) {
+  return isIntelCallOrJmp(Name) ||
+         (Name.starts_with_insensitive("j") &&
+          !Name.equals_insensitive("jmpabs")) ||
+         Name.starts_with_insensitive("loop");
+}
+
 bool X86AsmParser::parseIntelOperand(OperandVector &Operands, StringRef Name) {
   MCAsmParser &Parser = getParser();
   const AsmToken &Tok = Parser.getTok();
   SMLoc Start, End;
 
-  // Parse optional Size directive.
-  unsigned Size;
+  // A branch target can be qualified with near or far, as in "call near ptr f"
+  // or "jmp far ptr [eax]". Near changes nothing, and far gives the size of a
+  // far pointer in the mode. Otherwise parse the optional size directive.
+  unsigned Size = 0;
   StringRef SizeStr;
-  if (ParseIntelMemoryOperandSize(Size, &SizeStr))
+  bool FarPtr = false;
+  if (Tok.is(AsmToken::Identifier) && isIntelBranch(Name) &&
+      getLexer().peekTok().getString().equals_insensitive("ptr") &&
+      (Tok.getString().equals_insensitive("near") ||
+       (Tok.getString().equals_insensitive("far") && isIntelCallOrJmp(Name)))) {
+    FarPtr = Tok.getString().equals_insensitive("far");
+    if (FarPtr)
+      Size = is16BitMode() ? 32 : 48;
+    Lex(); // Eat near or far.
+    Lex(); // Eat ptr.
+  } else if (ParseIntelMemoryOperandSize(Size, &SizeStr)) {
     return true;
+  }
   bool PtrInOperand = bool(Size);
 
   Start = Tok.getLoc();
@@ -2881,17 +2912,47 @@ bool X86AsmParser::parseIntelOperand(OperandVector &Operands, StringRef Name) {
   if (isParsingMSInlineAsm())
     RewriteIntelExpression(SM, Start, Tok.getLoc());
 
-  int64_t Imm = SM.getImm();
-  const MCExpr *Disp = SM.getSym();
-  const MCExpr *ImmDisp = MCConstantExpr::create(Imm, getContext());
-  if (Disp && Imm)
-    Disp = MCBinaryExpr::createAdd(Disp, ImmDisp, getContext());
-  if (!Disp)
-    Disp = ImmDisp;
+  // The value of an immediate or a displacement.
+  auto GetValue = [&](const IntelExprStateMachine &ExprSM) {
+    int64_t Imm = ExprSM.getImm();
+    const MCExpr *Disp = ExprSM.getSym();
+    const MCExpr *ImmDisp = MCConstantExpr::create(Imm, getContext());
+    if (Disp && Imm)
+      Disp = MCBinaryExpr::createAdd(Disp, ImmDisp, getContext());
+    if (!Disp)
+      Disp = ImmDisp;
+    return Disp;
+  };
+  const MCExpr *Disp = GetValue(SM);
 
   // RegNo != 0 specifies a valid segment register,
   // and we are parsing a segment override
   if (!SM.isMemExpr() && !RegNo) {
+    // The target of a direct far call or jmp, as in "call 0x10:0x1000", is a
+    // segment and an offset, as in "call 0x10, 0x1000".
+    if (getLexer().is(AsmToken::Colon) && isIntelCallOrJmp(Name) &&
+        (!PtrInOperand || FarPtr)) {
+      Operands.push_back(X86Operand::CreateImm(Disp, Start, End));
+      Lex(); // Eat ':'.
+      Start = Tok.getLoc();
+      IntelExprStateMachine OffsetSM;
+      if (ParseIntelExpression(OffsetSM, End))
+        return true;
+      if (OffsetSM.isMemExpr())
+        return Error(Start, "expected an immediate offset");
+      Operands.push_back(X86Operand::CreateImm(GetValue(OffsetSM), Start, End));
+      return false;
+    }
+
+    // A constant branch target, as in "jmp 0x1000", is an absolute address.
+    if (!isParsingMSInlineAsm() && !PtrInOperand && isIntelBranch(Name) &&
+        isa<MCConstantExpr>(Disp) && Operands.size() == 1 &&
+        getLexer().is(AsmToken::EndOfStatement)) {
+      Operands.push_back(X86Operand::CreateMem(getPointerWidth(), Disp, Start,
+                                               End, /*Size=*/0));
+      return false;
+    }
+
     if (isParsingMSInlineAsm() && SM.isOffsetOperator()) {
       const InlineAsmIdentifierInfo &Info = SM.getIdentifierInfo();
       if (Info.isKind(InlineAsmIdentifierInfo::IK_Var)) {
@@ -2907,6 +2968,11 @@ bool X86AsmParser::parseIntelOperand(OperandVector &Operands, StringRef Name) {
     Operands.push_back(X86Operand::CreateImm(Disp, Start, End));
     return false;
   }
+
+  // Nothing gives the segment of a far branch to a symbol.
+  if (FarPtr && !RegNo && !SM.isBracketUsed() && !SM.getBaseReg() &&
+      !SM.getIndexReg())
+    return Error(Start, "cannot infer the segment of a far branch target");
 
   StringRef ErrMsg;
   MCRegister BaseReg = SM.getBaseReg();
@@ -4802,6 +4868,24 @@ bool X86AsmParser::matchAndEmitIntelInstruction(
     }
   }
 
+  // The size of the memory operand of an indirect call or jmp tells a near
+  // branch from a far one.
+  unsigned IndirectBranchOpcode = 0;
+  if (Operands.size() == 2 && (Mnemonic == "call" || Mnemonic == "jmp" ||
+                               Mnemonic == "lcall" || Mnemonic == "ljmp")) {
+    auto &MemOp = static_cast<X86Operand &>(*Operands[1]);
+    if (MemOp.isMem() && !MemOp.isAbsMem()) {
+      IndirectBranchOpcode =
+          getIntelIndirectBranchOpcode(Mnemonic, MemOp.Mem.Size);
+      if (!IndirectBranchOpcode) {
+        RestoreMode();
+        return Error(MemOp.getStartLoc(),
+                     "invalid operand size for '" + Mnemonic + "'",
+                     MemOp.getLocRange(), MatchingInlineAsm);
+      }
+    }
+  }
+
   SmallVector<unsigned, 8> Match;
   FeatureBitset ErrorInfoMissingFeatures;
   FeatureBitset MissingFeatures;
@@ -4906,6 +4990,8 @@ bool X86AsmParser::matchAndEmitIntelInstruction(
   // instruction will already have been filled in correctly, since the failing
   // matches won't have modified it).
   if (NumSuccessfulMatches == 1) {
+    if (IndirectBranchOpcode)
+      Inst.setOpcode(IndirectBranchOpcode);
     if (!MatchingInlineAsm && validateInstruction(Inst, Operands))
       return true;
     // Some instructions need post-processing to, for example, tweak which
@@ -4967,6 +5053,40 @@ bool X86AsmParser::matchAndEmitIntelInstruction(
   // If all of these were an outright failure, report it in a useless way.
   return Error(IDLoc, "unknown instruction mnemonic", EmptyRange,
                MatchingInlineAsm);
+}
+
+/// Return the opcode of an Intel syntax indirect call, jmp, lcall or ljmp
+/// through a memory operand of the given size, or 0 if the size is not valid.
+/// As in GNU as, a word, dword or qword operand is a near pointer if the mode
+/// can branch to it, and a dword, fword or tbyte operand is otherwise a far
+/// pointer with a 16-bit, 32-bit or 64-bit offset.
+unsigned X86AsmParser::getIntelIndirectBranchOpcode(StringRef Mnemonic,
+                                                    unsigned Size) {
+  bool IsCall = Mnemonic.ends_with("call");
+  bool IsFar = Mnemonic.starts_with("l");
+  if (IsFar && !Size)
+    Size = is16BitMode() ? 32 : 48;
+  switch (Size) {
+  case 16:
+    if (!IsFar && !is64BitMode())
+      return IsCall ? X86::CALL16m : X86::JMP16m;
+    break;
+  case 32:
+    if (!IsFar && is32BitMode())
+      return IsCall ? X86::CALL32m : X86::JMP32m;
+    return IsCall ? X86::FARCALL16m : X86::FARJMP16m;
+  case 48:
+    return IsCall ? X86::FARCALL32m : X86::FARJMP32m;
+  case 64:
+    if (!IsFar && is64BitMode())
+      return IsCall ? X86::CALL64m : X86::JMP64m;
+    break;
+  case 80:
+    if (is64BitMode())
+      return IsCall ? X86::FARCALL64m : X86::FARJMP64m;
+    break;
+  }
+  return 0;
 }
 
 bool X86AsmParser::omitRegisterFromClobberLists(MCRegister Reg) {

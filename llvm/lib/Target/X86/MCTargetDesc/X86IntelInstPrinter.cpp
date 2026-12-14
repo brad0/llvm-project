@@ -46,7 +46,8 @@ void X86IntelInstPrinter::printInst(const MCInst *MI, uint64_t Address,
   if (MI->getOpcode() == X86::DATA16_PREFIX &&
       STI.hasFeature(X86::Is16Bit)) {
     OS << "\tdata32";
-  } else if (!printAliasInstr(MI, Address, OS) && !printVecCompareInstr(MI, OS))
+  } else if (!printCallOrJmp(MI, STI, OS) &&
+             !printAliasInstr(MI, Address, OS) && !printVecCompareInstr(MI, OS))
     printInstruction(MI, Address, OS);
 
   // Next always print the annotation.
@@ -55,6 +56,68 @@ void X86IntelInstPrinter::printInst(const MCInst *MI, uint64_t Address,
   // If verbose assembly is enabled, we can print some informative comments.
   if (CommentStream)
     EmitAnyX86InstComments(MI, *CommentStream, MII);
+}
+
+/// Print a call or jmp as the parser takes it. The Intel syntax mnemonic of
+/// these does not tell a far branch through memory from a near one, nor give
+/// the operand size of a direct far branch.
+bool X86IntelInstPrinter::printCallOrJmp(const MCInst *MI,
+                                         const MCSubtargetInfo &STI,
+                                         raw_ostream &OS) {
+  bool Is16Bit = STI.hasFeature(X86::Is16Bit);
+  bool Is32Bit = STI.hasFeature(X86::Is32Bit);
+  switch (MI->getOpcode()) {
+  default:
+    return false;
+  // In 16-bit mode a dword operand is a far pointer, so give a near pointer
+  // with a 32-bit offset with data32 instead, as GNU as takes it.
+  case X86::CALL32m:
+  case X86::JMP32m:
+    if (!Is16Bit)
+      return false;
+    OS << (MI->getOpcode() == X86::CALL32m ? "\tdata32\tcall\t"
+                                           : "\tdata32\tjmp\t");
+    break;
+  // A dword far pointer operand needs lcall or ljmp in 32-bit mode, where
+  // call and jmp take it as a near pointer.
+  case X86::FARCALL16m:
+    OS << (Is32Bit ? "\tlcall\tdword ptr " : "\tcall\tdword ptr ");
+    break;
+  case X86::FARJMP16m:
+    OS << (Is32Bit ? "\tljmp\tdword ptr " : "\tjmp\tdword ptr ");
+    break;
+  case X86::FARCALL32m:
+    OS << "\tcall\tfword ptr ";
+    break;
+  case X86::FARJMP32m:
+    OS << "\tjmp\tfword ptr ";
+    break;
+  case X86::FARCALL64m:
+    OS << "\tcall\ttbyte ptr ";
+    break;
+  case X86::FARJMP64m:
+    OS << "\tjmp\ttbyte ptr ";
+    break;
+  // A direct far branch whose operand size is not the default of the mode.
+  case X86::FARCALL16i:
+  case X86::FARJMP16i:
+  case X86::FARCALL32i:
+  case X86::FARJMP32i: {
+    bool Is16BitOp =
+        MI->getOpcode() == X86::FARCALL16i || MI->getOpcode() == X86::FARJMP16i;
+    if (Is16BitOp == Is16Bit)
+      return false;
+    bool IsCall = MI->getOpcode() == X86::FARCALL16i ||
+                  MI->getOpcode() == X86::FARCALL32i;
+    OS << '\t' << (IsCall ? "call" : "jmp") << (Is16BitOp ? 'w' : 'd') << '\t';
+    printOperand(MI, 1, OS);
+    OS << ", ";
+    printOperand(MI, 0, OS);
+    return true;
+  }
+  }
+  printMemReference(MI, 0, OS);
+  return true;
 }
 
 bool X86IntelInstPrinter::printVecCompareInstr(const MCInst *MI, raw_ostream &OS) {
