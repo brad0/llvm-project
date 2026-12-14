@@ -4115,8 +4115,12 @@ bool MipsAsmParser::expandLoadDoubleImmToFPR(MCInst &Inst, bool Is64FPU,
     return false;
   }
 
-  TOut.emitRRX(Is64FPU ? Mips::LDC164 : Mips::LDC1, FirstReg, TmpReg,
-               MCOperand::createExpr(LoExpr), IDLoc, STI);
+  unsigned LdOpc = Mips::LDC1;
+  if (Is64FPU)
+    LdOpc =
+        inMicroMipsMode() && !hasMips32r6() ? Mips::LDC1_MM_D64 : Mips::LDC164;
+  TOut.emitRRX(LdOpc, FirstReg, TmpReg, MCOperand::createExpr(LoExpr), IDLoc,
+               STI);
 
   return false;
 }
@@ -4929,9 +4933,13 @@ bool MipsAsmParser::expandTrunc(MCInst &Inst, bool IsDouble, bool Is64FPU,
     return false;
   }
 
-  TOut.emitRR(IsDouble ? (Is64FPU ? Mips::TRUNC_W_D64 : Mips::TRUNC_W_D32)
-                       : Mips::TRUNC_W_S,
-              FirstReg, SecondReg, IDLoc, STI);
+  unsigned TruncOpc = Mips::TRUNC_W_S;
+  if (IsDouble && !Is64FPU)
+    TruncOpc = Mips::TRUNC_W_D32;
+  else if (IsDouble)
+    TruncOpc = inMicroMipsMode() && !hasMips32r6() ? Mips::TRUNC_W_D64_MM
+                                                   : Mips::TRUNC_W_D64;
+  TOut.emitRR(TruncOpc, FirstReg, SecondReg, IDLoc, STI);
 
   return false;
 }

@@ -924,11 +924,13 @@ def : InstRW<[GenericWriteFPUL], (instrs CVT_D32_S_MM, CVT_D32_W_MM,
                                   CVT_D64_S_MM, CVT_D64_W_MM, CVT_L_D64_MM,
                                   CVT_L_S_MM, CVT_S_D32_MM, CVT_S_D64_MM,
                                   CVT_S_W_MM, CVT_W_D32_MM, CVT_W_D64_MM,
-                                  CVT_W_S_MM, CEIL_W_MM, CEIL_W_S_MM,
-                                  FLOOR_W_MM, FLOOR_W_S_MM, NMADD_S_MM,
-                                  NMADD_D32_MM, NMSUB_S_MM, NMSUB_D32_MM,
-                                  MADD_S_MM, MADD_D32_MM, ROUND_W_MM,
-                                  ROUND_W_S_MM, TRUNC_W_MM, TRUNC_W_S_MM)>;
+                                  CVT_W_S_MM, CEIL_W_MM, CEIL_W_D64_MM,
+                                  CEIL_W_S_MM, FLOOR_W_MM, FLOOR_W_D64_MM,
+                                  FLOOR_W_S_MM, NMADD_S_MM, NMADD_D32_MM,
+                                  NMSUB_S_MM, NMSUB_D32_MM, MADD_S_MM,
+                                  MADD_D32_MM, ROUND_W_MM, ROUND_W_D64_MM,
+                                  ROUND_W_S_MM, TRUNC_W_MM, TRUNC_W_D64_MM,
+                                  TRUNC_W_S_MM)>;
 
 def : InstRW<[GenericWriteFPUCmp], (instregex "^C_[A-Z]_(S|D32|D64)_MM$")>;
 def : InstRW<[GenericWriteFPUCmp], (instregex "^C_[A-Z][A-Z]_(S|D32|D64)_MM$")>;

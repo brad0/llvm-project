@@ -369,7 +369,7 @@ define i32 @test2(double %t) {
 ;
 ; MMR2-FP64-LABEL: test2:
 ; MMR2-FP64:       # %bb.0: # %entry
-; MMR2-FP64-NEXT:    cvt.w.d $f0, $f12 # <MCInst #[[#MCINST25:]] CVT_W_D64_MM
+; MMR2-FP64-NEXT:    trunc.w.d $f0, $f12 # <MCInst #[[#MCINST25:]] TRUNC_W_D64_MM
 ; MMR2-FP64-NEXT:    # <MCOperand Reg:F0>
 ; MMR2-FP64-NEXT:    # <MCOperand Reg:D12_64>>
 ; MMR2-FP64-NEXT:    jr $ra # <MCInst #[[#MCINST12]] JR_MM

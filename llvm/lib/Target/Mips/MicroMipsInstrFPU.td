@@ -108,7 +108,17 @@ let DecoderNamespace = "MicroMips", mayRaiseFPException = 1 in {
                        ROUND_W_FM_MM<1, 0x24>, ISA_MICROMIPS, FGR_32;
   }
 }
-let DecoderNamespace = "MicroMipsFP64", mayRaiseFPException = 1, Uses = [FCR31] in {
+let DecoderNamespace = "MicroMipsFP64", mayRaiseFPException = 1 in {
+  def CEIL_W_D64_MM  : ABSS_FT<"ceil.w.d", FGR32Opnd, FGR64Opnd>,
+                       ROUND_W_FM_MM<1, 0x6c>, ISA_MICROMIPS, FGR_64;
+  def FLOOR_W_D64_MM : ABSS_FT<"floor.w.d", FGR32Opnd, FGR64Opnd>,
+                       ROUND_W_FM_MM<1, 0x2c>, ISA_MICROMIPS, FGR_64;
+  def ROUND_W_D64_MM : ABSS_FT<"round.w.d", FGR32Opnd, FGR64Opnd>,
+                       ROUND_W_FM_MM<1, 0xec>, ISA_MICROMIPS, FGR_64;
+  def TRUNC_W_D64_MM : ABSS_FT<"trunc.w.d", FGR32Opnd, FGR64Opnd>,
+                       ROUND_W_FM_MM<1, 0xac>, ISA_MICROMIPS, FGR_64;
+
+  let Uses = [FCR31] in
   def CVT_W_D64_MM : ABSS_FT<"cvt.w.d", FGR32Opnd, FGR64Opnd>,
                      ROUND_W_FM_MM<1, 0x24>, ISA_MICROMIPS, FGR_64;
 }
@@ -455,7 +465,7 @@ def : MipsPat<(MipsAnyTruncIntFP AFGR64Opnd:$src),
               (TRUNC_W_MM AFGR64Opnd:$src)>, ISA_MICROMIPS32_NOT_MIPS32R6,
               FGR_32;
 def : MipsPat<(MipsAnyTruncIntFP FGR64Opnd:$src),
-              (CVT_W_D64_MM FGR64Opnd:$src)>, ISA_MICROMIPS32_NOT_MIPS32R6,
+              (TRUNC_W_D64_MM FGR64Opnd:$src)>, ISA_MICROMIPS32_NOT_MIPS32R6,
               FGR_64;
 def : MipsPat<(MipsAnyTruncIntFP FGR32Opnd:$src),
               (TRUNC_W_S_MM FGR32Opnd:$src)>, ISA_MICROMIPS32_NOT_MIPS32R6;
