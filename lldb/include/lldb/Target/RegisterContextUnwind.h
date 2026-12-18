@@ -150,7 +150,8 @@ private:
       std::shared_ptr<const UnwindPlan> unwind_plan);
 
   std::optional<UnwindPlan::Row::AbstractRegisterLocation>
-  GetAbstractRegisterLocation(uint32_t lldb_regnum, lldb::RegisterKind &kind);
+  GetAbstractRegisterLocation(uint32_t lldb_regnum, lldb::RegisterKind &kind,
+                              bool &is_return_address_reg);
 
   bool ReadRegisterValueFromRegisterLocation(
       lldb_private::UnwindLLDB::ConcreteRegisterLocation regloc,

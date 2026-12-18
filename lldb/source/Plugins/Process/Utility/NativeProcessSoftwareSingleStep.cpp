@@ -57,13 +57,23 @@ static bool ReadRegisterCallback(EmulateInstruction *instruction, void *baton,
 
   // The emulator only fill in the dwarf register numbers (and in some case the
   // generic register numbers). Get the full register info from the register
-  // context based on the dwarf register numbers.
-  const RegisterInfo *full_reg_info =
-      emulator_baton->m_reg_context.GetRegisterInfo(
-          eRegisterKindDWARF, reg_info->kinds[eRegisterKindDWARF]);
+  // context based on the dwarf register numbers. Some registers, such as the
+  // SPARC pc and npc, have no dwarf register number, so look those up by
+  // their generic register number or by their name.
+  NativeRegisterContext &reg_context = emulator_baton->m_reg_context;
+  const RegisterInfo *full_reg_info = nullptr;
+  if (reg_info->kinds[eRegisterKindDWARF] != LLDB_INVALID_REGNUM)
+    full_reg_info = reg_context.GetRegisterInfo(
+        eRegisterKindDWARF, reg_info->kinds[eRegisterKindDWARF]);
+  else if (reg_info->kinds[eRegisterKindGeneric] != LLDB_INVALID_REGNUM)
+    full_reg_info = reg_context.GetRegisterInfo(
+        eRegisterKindGeneric, reg_info->kinds[eRegisterKindGeneric]);
+  else if (reg_info->name)
+    full_reg_info = reg_context.GetRegisterInfoByName(reg_info->name);
+  if (!full_reg_info)
+    return false;
 
-  Status error =
-      emulator_baton->m_reg_context.ReadRegister(full_reg_info, reg_value);
+  Status error = reg_context.ReadRegister(full_reg_info, reg_value);
   if (error.Success())
     return true;
 

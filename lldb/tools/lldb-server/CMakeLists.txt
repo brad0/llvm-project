@@ -84,6 +84,7 @@ add_lldb_tool(lldb-server
       lldbPluginInstructionMIPS
       lldbPluginInstructionMIPS64
       lldbPluginInstructionRISCV
+      lldbPluginInstructionSPARC
       ${LLDB_SYSTEM_LIBS}
 )
 
