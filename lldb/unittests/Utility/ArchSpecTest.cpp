@@ -626,6 +626,16 @@ TEST(ArchSpecTest, SPARCByteOrder) {
   EXPECT_EQ(ArchSpec("sparcv9-unknown-openbsd").GetByteOrder(), eByteOrderBig);
 }
 
+TEST(ArchSpecTest, SPARC32PLUS) {
+  // 32-bit SPARC code for a V9 CPU (V8+) is EM_SPARC32PLUS.
+  ArchSpec arch;
+  EXPECT_TRUE(arch.SetArchitecture(eArchTypeELF, llvm::ELF::EM_SPARC32PLUS,
+                                   LLDB_INVALID_CPUTYPE,
+                                   llvm::ELF::ELFOSABI_NONE));
+  EXPECT_EQ(arch.GetTriple().getArch(), llvm::Triple::sparc);
+  EXPECT_EQ(arch.GetAddressByteSize(), 4u);
+}
+
 TEST(ArchSpecTest, TripleComponentsWereSpecified) {
   {
     ArchSpec A("");
