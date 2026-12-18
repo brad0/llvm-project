@@ -15,8 +15,14 @@
 
 // RUN: %clang --target=sparc -mvis %s -### 2>&1 | FileCheck -check-prefix=VIS %s
 // RUN: %clang --target=sparc -mno-vis %s -### 2>&1 | FileCheck -check-prefix=NO-VIS %s
+/// 64-bit FreeBSD and OpenBSD default to -mvis, but Linux does not.
+// RUN: %clang --target=sparcv9-unknown-freebsd %s -### 2>&1 | FileCheck -check-prefix=VIS %s
+// RUN: %clang --target=sparcv9-unknown-openbsd %s -### 2>&1 | FileCheck -check-prefix=VIS %s
+// RUN: %clang --target=sparcv9-linux-gnu %s -### 2>&1 | FileCheck -check-prefix=NO-DEFAULT-VIS %s
 // VIS: "-target-feature" "+vis"
 // NO-VIS: "-target-feature" "-vis"
+// NO-DEFAULT-VIS: "-cc1"
+// NO-DEFAULT-VIS-NOT: "-target-feature" "{{[+-]}}vis"
 
 // RUN: %clang --target=sparc -mvis2 %s -### 2>&1 | FileCheck -check-prefix=VIS2 %s
 // RUN: %clang --target=sparc -mno-vis2 %s -### 2>&1 | FileCheck -check-prefix=NO-VIS2 %s

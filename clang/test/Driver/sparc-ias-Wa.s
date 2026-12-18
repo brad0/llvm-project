@@ -203,8 +203,11 @@
 // VIS3: "-target-feature" "+vis3"
 // VIS3: "-target-feature" "+ua2007"
 
+/// 64-bit FreeBSD and OpenBSD default to VIS, but Linux does not.
 // RUN: %clang --target=sparc64-linux-gnu -### -fintegrated-as -c %s 2>&1 | \
-// RUN:   FileCheck -check-prefix=VIS-DEFAULT %s
+// RUN:   FileCheck -check-prefix=NO-VIS-DEFAULT %s
+// NO-VIS-DEFAULT: -cc1as
+// NO-VIS-DEFAULT-NOT: "-target-feature" "{{[+-]}}vis"
 // RUN: %clang --target=sparc64-freebsd -### -fintegrated-as -c %s 2>&1 | \
 // RUN:   FileCheck -check-prefix=VIS-DEFAULT %s
 // RUN: %clang --target=sparc64-openbsd -### -fintegrated-as -c %s 2>&1 | \

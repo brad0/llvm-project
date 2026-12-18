@@ -22,10 +22,10 @@ using namespace llvm::opt;
 // Add the VIS features from -m[no-]vis* or the OS defaults.
 static void getSparcVISFeatures(const llvm::Triple &Triple, const ArgList &Args,
                                 std::vector<StringRef> &Features) {
-  // Those OSes default to enabling VIS on 64-bit SPARC.
-  bool IsSparcV9ATarget =
-      (Triple.getArch() == llvm::Triple::sparcv9) &&
-      (Triple.isOSLinux() || Triple.isOSFreeBSD() || Triple.isOSOpenBSD());
+  // 64-bit FreeBSD and OpenBSD default to VIS. 64-bit Linux defaults to V9,
+  // which has no VIS.
+  bool IsSparcV9ATarget = (Triple.getArch() == llvm::Triple::sparcv9) &&
+                          (Triple.isOSFreeBSD() || Triple.isOSOpenBSD());
   bool IsSparcV9BTarget = Triple.isOSSolaris();
   if (Arg *A = Args.getLastArg(options::OPT_mvis, options::OPT_mno_vis)) {
     if (A->getOption().matches(options::OPT_mvis))

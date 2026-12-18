@@ -1834,6 +1834,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - The handling of __int128 arguments with the LP64E ABI now matches gcc.
 
+#### SPARC Support
+
+- On 64-bit Linux, Clang no longer enables VIS by default, matching GCC, whose
+  default CPU there is V9. The backend no longer uses VIS instructions such as
+  `fzero` by default, the external assembler gets `-Av9` instead of `-Av9a`,
+  and VIS instructions in inline asm no longer assemble with the integrated
+  assembler. Use `-mvis` to get the previous behavior.
+
 #### CUDA/HIP Language Changes
 
 - HIP compilations now search `include/hipccl` and `include/libhipcxx` in the selected
