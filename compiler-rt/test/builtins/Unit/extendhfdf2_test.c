@@ -29,7 +29,11 @@ int main()
         return 1;
     // NaN
     if (test__extendhfdf2(fromRep16(0x7f80),
+#if defined(CRT_HAS_LEGACY_NAN)
+                          UINT64_C(0x7ff6000000000000)))
+#else
                           UINT64_C(0x7ffe000000000000)))
+#endif
         return 1;
     // inf
     if (test__extendhfdf2(makeInf16(),

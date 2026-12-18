@@ -36,7 +36,11 @@ int main()
         return 1;
     // NaN
     if (test__extenddftf2(makeNaN64(UINT64_C(0x7100000000000)),
+#  if defined(CRT_HAS_LEGACY_NAN)
                           UINT64_C(0x7fff710000000000),
+#  else
+                          UINT64_C(0x7ffff10000000000),
+#  endif
                           UINT64_C(0x0)))
         return 1;
     // inf

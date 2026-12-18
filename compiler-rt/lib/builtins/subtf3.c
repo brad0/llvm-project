@@ -16,9 +16,12 @@
 #if defined(CRT_HAS_TF_MODE)
 COMPILER_RT_ABI fp_t __addtf3(fp_t a, fp_t b);
 
-// Subtraction; flip the sign bit of b and add.
+// Subtraction; flip the sign bit of b, unless b is a NaN, and add.
 COMPILER_RT_ABI fp_t __subtf3(fp_t a, fp_t b) {
-  return __addtf3(a, fromRep(toRep(b) ^ signBit));
+  rep_t bRep = toRep(b);
+  if ((bRep & absMask) <= infRep)
+    bRep ^= signBit;
+  return __addtf3(a, fromRep(bRep));
 }
 
 #endif

@@ -71,6 +71,21 @@ static __inline dst_t __extendXfYf2__(src_t a) {
     // a is NaN or infinity.
     dstExp = dstInfExp;
     dstSigFrac = (dst_rep_t)srcSigFrac << (dstSigFracBits - srcSigFracBits);
+    if (dstSigFrac) {
+      // a is NaN, so make the result quiet.
+      const dst_rep_t dstQNaN = DST_REP_C(1) << (dstSigFracBits - 1);
+#if defined(CRT_HAS_LEGACY_NAN)
+      // The qNaN bit is clear for a quiet NaN. If no payload is left, use the
+      // default NaN.
+      dstSigFrac &= ~dstQNaN;
+      if (!dstSigFrac) {
+        dstSign = 0;
+        dstSigFrac = dstQNaN - 1;
+      }
+#else
+      dstSigFrac |= dstQNaN;
+#endif
+    }
   }
 
   else if (srcSigFrac) {

@@ -34,9 +34,9 @@ int main() {
   if (test__extendxftf2(makeQNaN80(), UINT64_C(0x7fff800000000000),
                         UINT64_C(0x0)))
     return 1;
-  // NaN
+  // sNaN
   if (test__extendxftf2(makeNaN80(UINT64_C(0x3fffffffffffffff)),
-                        UINT64_C(0x7fff7fffffffffff),
+                        UINT64_C(0x7fffffffffffffff),
                         UINT64_C(0xfffe000000000000)))
     return 1;
   // inf

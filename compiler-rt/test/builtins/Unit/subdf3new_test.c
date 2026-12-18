@@ -577,6 +577,19 @@ int main(void) {
   status |=
       test__subdf3(0x7ff8000000000000, 0x7ff8000000000000, 0x7ff8000000000000);
 
+  // A NaN second operand keeps its sign.
+#if defined(CRT_HAS_LEGACY_NAN)
+  status |=
+      test__subdf3(0x3ff0000000000000, 0x7ff0000000000001, 0x7ff0000000000001);
+  status |=
+      test__subdf3(0x3ff0000000000000, 0xfff0000000000001, 0xfff0000000000001);
+#else
+  status |=
+      test__subdf3(0x3ff0000000000000, 0x7ff8000000000001, 0x7ff8000000000001);
+  status |=
+      test__subdf3(0x3ff0000000000000, 0xfff8000000000001, 0xfff8000000000001);
+#endif
+
 #ifdef ARM_NAN_HANDLING
   // Tests specific to the NaN handling of Arm hardware, mimicked by
   // the subtraction function in arm/adddf3.S:

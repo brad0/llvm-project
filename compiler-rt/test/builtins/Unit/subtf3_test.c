@@ -45,6 +45,15 @@ int main()
                      UINT64_C(0x7fff800000000000),
                      UINT64_C(0x0)))
         return 1;
+#  if defined(CRT_HAS_LEGACY_NAN)
+    const uint64_t nanHi = UINT64_C(0xffff000000000000);
+#  else
+    const uint64_t nanHi = UINT64_C(0xffff800000000000);
+#  endif
+    // any - NaN = NaN, with the sign of the NaN
+    if (test__subtf3(0x1.23456789abcdefp+5L, fromRep128(nanHi, UINT64_C(0x1)),
+                     nanHi, UINT64_C(0x1)))
+      return 1;
     // inf - any = inf
     if (test__subtf3(makeInf128(),
                      0x1.23456789abcdefp+5L,

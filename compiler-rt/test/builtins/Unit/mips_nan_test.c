@@ -2,6 +2,7 @@
 // REQUIRES: target=mips{{.*}}
 // REQUIRES: librt_has_addsf3, librt_has_adddf3, librt_has_mulsf3
 // REQUIRES: librt_has_muldf3, librt_has_divdf3, librt_has_truncdfsf2
+// REQUIRES: librt_has_extendsfdf2
 
 // Check the NaNs produced by the soft-float routines for both MIPS NaN
 // encodings. Without -mnan=2008 the leading significand bit is clear for a
@@ -19,9 +20,11 @@ COMPILER_RT_ABI float __mulsf3(float a, float b);
 COMPILER_RT_ABI double __muldf3(double a, double b);
 COMPILER_RT_ABI double __divdf3(double a, double b);
 COMPILER_RT_ABI float __truncdfsf2(double a);
+COMPILER_RT_ABI double __extendsfdf2(float a);
 #if defined(CRT_HAS_TF_MODE) && defined(CRT_HAS_IEEE_TF)
 COMPILER_RT_ABI tf_float __addtf3(tf_float a, tf_float b);
 COMPILER_RT_ABI double __trunctfdf2(tf_float a);
+COMPILER_RT_ABI tf_float __extenddftf2(double a);
 #endif
 
 #if defined(CRT_HAS_LEGACY_NAN)
@@ -111,6 +114,14 @@ int main(void) {
                     __divdf3(fromRep64(UINT64_C(0x7ff0000000000003)),
                              fromRep64(UINT64_C(0x7ff0000000000002))),
                     UINT64_C(0x7ff0000000000003));
+  // Extension makes a signaling NaN quiet, using the default NaN if no
+  // payload is left.
+  status |= check64("extend qnan", __extendsfdf2(fromRep32(0xff800001U)),
+                    UINT64_C(0xfff0000020000000));
+  status |= check64("extend snan", __extendsfdf2(fromRep32(0x7fc00001U)),
+                    UINT64_C(0x7ff0000020000000));
+  status |= check64("extend snan no payload",
+                    __extendsfdf2(fromRep32(0xffc00000U)), NAN64);
 #else
   status |=
       check32("qnan + 1", __addsf3(fromRep32(0x7fc00001U), one32), 0x7fc00001U);
@@ -133,6 +144,10 @@ int main(void) {
                     __muldf3(fromRep64(UINT64_C(0x7ff0000000000005)),
                              fromRep64(UINT64_C(0x7ff8000000000001))),
                     UINT64_C(0x7ff8000000000005));
+  status |= check64("extend qnan", __extendsfdf2(fromRep32(0xffc00001U)),
+                    UINT64_C(0xfff8000020000000));
+  status |= check64("extend snan", __extendsfdf2(fromRep32(0x7f800001U)),
+                    UINT64_C(0x7ff8000020000000));
 #endif
 
 #if defined(CRT_HAS_TF_MODE) && defined(CRT_HAS_IEEE_TF)
@@ -162,7 +177,19 @@ int main(void) {
              (uint64_t)(rep >> 64), (uint64_t)rep);
       status |= 1;
     }
+    rep = toRep128(__extenddftf2(fromRep64(UINT64_C(0x7ff8000000000001))));
+    expected = ((__uint128_t)UINT64_C(0x7fff000000000000) << 64) |
+               UINT64_C(0x1000000000000000);
+#  else
+    rep = toRep128(__extenddftf2(fromRep64(UINT64_C(0x7ff0000000000001))));
+    expected = ((__uint128_t)UINT64_C(0x7fff800000000000) << 64) |
+               UINT64_C(0x1000000000000000);
 #  endif
+    if (rep != expected) {
+      printf("error: tf extend snan = %016" PRIx64 "%016" PRIx64 "\n",
+             (uint64_t)(rep >> 64), (uint64_t)rep);
+      status |= 1;
+    }
   }
 #endif
 

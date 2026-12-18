@@ -15,9 +15,12 @@
 
 COMPILER_RT_ABI fp_t __addsf3(fp_t a, fp_t b);
 
-// Subtraction; flip the sign bit of b and add.
+// Subtraction; flip the sign bit of b, unless b is a NaN, and add.
 COMPILER_RT_ABI fp_t __subsf3(fp_t a, fp_t b) {
-  return __addsf3(a, fromRep(toRep(b) ^ signBit));
+  rep_t bRep = toRep(b);
+  if ((bRep & absMask) <= infRep)
+    bRep ^= signBit;
+  return __addsf3(a, fromRep(bRep));
 }
 
 #if defined(__ARM_EABI__)

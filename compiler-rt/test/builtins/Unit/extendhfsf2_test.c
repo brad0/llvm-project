@@ -29,7 +29,11 @@ int main()
         return 1;
     // NaN
     if (test__extendhfsf2(fromRep16(0x7f80),
+#if defined(CRT_HAS_LEGACY_NAN)
+                          UINT32_C(0x7fb00000)))
+#else
                           UINT32_C(0x7ff00000)))
+#endif
         return 1;
     // inf
     if (test__extendhfsf2(fromRep16(0x7c00),
