@@ -11,8 +11,8 @@
 #include "NativeRegisterContextLinux_sparc.h"
 
 #include "Plugins/Process/Linux/NativeProcessLinux.h"
+#include "Register/Linux/RegisterInfoLinux_sparc.h"
 #include "Register/Linux/RegisterInfoLinux_sparc64.h"
-#include "lldb/Host/HostInfo.h"
 #include "lldb/Utility/DataBufferHeap.h"
 #include "lldb/Utility/RegisterValue.h"
 #include "lldb/Utility/Status.h"
@@ -29,14 +29,19 @@ using namespace lldb;
 using namespace lldb_private;
 using namespace lldb_private::process_linux;
 
-// The "in syscall" bit of %tstate. The kernel restarts an interrupted system
-// call at %pc and %npc if it is set.
+// The "in syscall" bit of %tstate, and of %psr for 32-bit processes. The
+// kernel restarts an interrupted system call at %pc and %npc if it is set.
 static constexpr uint64_t TSTATE_SYSCALL = 0x20;
+static constexpr uint64_t PSR_SYSCALL = 0x4000;
 
 std::unique_ptr<NativeRegisterContextLinux>
 NativeRegisterContextLinux::CreateHostNativeRegisterContextLinux(
     const ArchSpec &target_arch, NativeThreadLinux &native_thread) {
   switch (target_arch.GetMachine()) {
+  case llvm::Triple::sparc:
+    return std::make_unique<NativeRegisterContextLinux_sparc>(
+        target_arch, native_thread,
+        std::make_unique<RegisterInfoLinux_sparc>(target_arch));
   case llvm::Triple::sparcv9:
     return std::make_unique<NativeRegisterContextLinux_sparc>(
         target_arch, native_thread,
@@ -48,7 +53,9 @@ NativeRegisterContextLinux::CreateHostNativeRegisterContextLinux(
 
 llvm::Expected<ArchSpec>
 NativeRegisterContextLinux::DetermineArchitecture(lldb::tid_t tid) {
-  return HostInfo::GetArchitecture();
+  // The NT_PRSTATUS register set of a 32-bit process is smaller than the
+  // 36 64-bit registers of a sparc64 process.
+  return DetermineArchitectureViaGPR(tid, 36 * sizeof(uint64_t));
 }
 
 NativeRegisterContextLinux_sparc::NativeRegisterContextLinux_sparc(
@@ -61,7 +68,10 @@ NativeRegisterContextLinux_sparc::NativeRegisterContextLinux_sparc(
   ::memset(m_fpr, 0, sizeof(m_fpr));
   assert(GetGPRSize() <= sizeof(m_gpr) && GetFPRSize() <= sizeof(m_fpr));
   m_npc_info = FindRegister("npc");
-  m_tstate_info = FindRegister("tstate");
+  if ((m_flags_info = FindRegister("tstate")))
+    m_syscall_bit = TSTATE_SYSCALL;
+  else if ((m_flags_info = FindRegister("psr")))
+    m_syscall_bit = PSR_SYSCALL;
 }
 
 const RegisterInfoAndSetInterface &
@@ -169,18 +179,20 @@ Status NativeRegisterContextLinux_sparc::WriteRegister(
     // the kernel does not restart an interrupted system call at the old %pc.
     if (reg_info->kinds[lldb::eRegisterKindGeneric] == LLDB_REGNUM_GENERIC_PC &&
         m_npc_info) {
-      error = WriteUInt(*m_npc_info, reg_value.GetAsUInt64() + 4);
+      uint64_t npc = reg_value.GetAsUInt64() + 4;
+      if (m_npc_info->byte_size == 4)
+        npc &= UINT32_MAX;
+      error = WriteUInt(*m_npc_info, npc);
       if (error.Fail())
         return error;
-      if (m_tstate_info) {
-        RegisterValue tstate;
-        tstate.SetFromMemoryData(
-            *m_tstate_info, m_gpr + m_tstate_info->byte_offset,
-            m_tstate_info->byte_size, GetByteOrder(), error);
+      if (m_flags_info) {
+        RegisterValue flags;
+        flags.SetFromMemoryData(*m_flags_info,
+                                m_gpr + m_flags_info->byte_offset,
+                                m_flags_info->byte_size, GetByteOrder(), error);
         if (error.Fail())
           return error;
-        error =
-            WriteUInt(*m_tstate_info, tstate.GetAsUInt64() & ~TSTATE_SYSCALL);
+        error = WriteUInt(*m_flags_info, flags.GetAsUInt64() & ~m_syscall_bit);
         if (error.Fail())
           return error;
       }
