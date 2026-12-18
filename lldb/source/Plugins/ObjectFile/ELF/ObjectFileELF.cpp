@@ -2872,13 +2872,26 @@ static unsigned ParsePLTRelocations(
   reloc_info_fn reloc_type;
   reloc_info_fn reloc_symbol;
 
+  elf_addr (*reloc_offset)(const ELFRelocation &rel);
+
   if (hdr->Is32Bit()) {
     reloc_type = ELFRelocation::RelocType32;
     reloc_symbol = ELFRelocation::RelocSymbol32;
+    reloc_offset = ELFRelocation::RelocOffset32;
   } else {
     reloc_type = ELFRelocation::RelocType64;
     reloc_symbol = ELFRelocation::RelocSymbol64;
+    reloc_offset = ELFRelocation::RelocOffset64;
   }
+
+  // SPARC jump slot relocations point at the PLT entry itself, and .plt is
+  // aligned to more than one entry, so take the address from the relocation.
+  // The entries are 12 bytes on 32-bit SPARC and 32 bytes on SPARC V9.
+  const bool is_sparc = hdr->e_machine == llvm::ELF::EM_SPARC ||
+                        hdr->e_machine == llvm::ELF::EM_SPARC32PLUS ||
+                        hdr->e_machine == llvm::ELF::EM_SPARCV9;
+  if (is_sparc)
+    plt_entsize = hdr->Is32Bit() ? 12 : 32;
 
   unsigned slot_type = hdr->GetRelocationJumpSlotType();
   unsigned i;
@@ -2896,6 +2909,13 @@ static unsigned ParsePLTRelocations(
     llvm::StringRef symbol_name =
         strtab_data.PeekCStr(symbol.st_name).value_or("");
     uint64_t plt_index = plt_offset + i * plt_entsize;
+    if (is_sparc) {
+      elf_addr addr = reloc_offset(rel);
+      if (addr < plt_hdr->sh_addr ||
+          addr - plt_hdr->sh_addr >= plt_hdr->sh_size)
+        continue;
+      plt_index = addr - plt_hdr->sh_addr;
+    }
 
     Symbol jump_symbol(
         i + start_id,          // Symbol table index

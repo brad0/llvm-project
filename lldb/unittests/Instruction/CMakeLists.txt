@@ -3,6 +3,7 @@ add_lldb_unittest(EmulatorTests
   ARM64/TestAArch64Emulator.cpp
   LoongArch/TestLoongArchEmulator.cpp
   RISCV/TestRISCVEmulator.cpp
+  SPARC/TestSPARCEmulator.cpp
 
   LINK_COMPONENTS
     Support
@@ -15,6 +16,7 @@ add_lldb_unittest(EmulatorTests
     lldbPluginInstructionARM64
     lldbPluginInstructionLoongArch
     lldbPluginInstructionRISCV
+    lldbPluginInstructionSPARC
   )
 
 # Only add RISCV emulator tests if RISCV is in the list of LLVM targets to build.
