@@ -25,6 +25,7 @@
 #include "Register/FreeBSD/RegisterInfoFreeBSD_x86_64.h"
 #include "Register/Linux/RegisterInfoLinux_i386.h"
 #include "Register/Linux/RegisterInfoLinux_s390x.h"
+#include "Register/Linux/RegisterInfoLinux_sparc.h"
 #include "Register/Linux/RegisterInfoLinux_sparc64.h"
 #include "Register/Linux/RegisterInfoLinux_x86_64.h"
 #include "Register/NetBSD/RegisterInfoNetBSD_i386.h"
@@ -136,6 +137,9 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
       case llvm::Triple::ppc64le:
         reg_interface = new RegisterInfo_ppc64le(arch);
         break;
+      case llvm::Triple::sparc:
+        reg_interface = new RegisterInfoLinux_sparc(arch);
+        break;
       case llvm::Triple::sparcv9:
         reg_interface = new RegisterInfoLinux_sparc64(arch);
         break;
@@ -218,8 +222,9 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
       m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_ppc64le>(
           *this, reg_interface, m_gpregset_data, m_notes);
       break;
+    case llvm::Triple::sparc:
     case llvm::Triple::sparcv9:
-      // The OpenBSD and Linux register infos both provide register sets.
+      // The SPARC register infos all provide register sets.
       if (reg_interface)
         m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_sparc>(
             *this, static_cast<RegisterInfoAndSetInterface *>(reg_interface),
@@ -393,6 +398,7 @@ size_t ELFLinuxPrPsInfo::GetSize(const lldb_private::ArchSpec &arch) {
   case lldb_private::ArchSpec::eCore_sparc9_generic:
   case lldb_private::ArchSpec::eCore_x86_64_x86_64:
     return sizeof(ELFLinuxPrPsInfo);
+  case lldb_private::ArchSpec::eCore_sparc_generic:
   case lldb_private::ArchSpec::eCore_x86_32_i386:
   case lldb_private::ArchSpec::eCore_x86_32_i486:
     return 124;
