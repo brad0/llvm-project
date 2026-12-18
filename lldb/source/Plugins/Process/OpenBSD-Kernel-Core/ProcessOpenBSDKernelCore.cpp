@@ -122,6 +122,7 @@ bool ProcessOpenBSDKernelCore::DoUpdateThreadList(ThreadList &old_thread_list,
     // LLDB but we can construct a process without threads to provide minimal
     // memory reading support.
     switch (GetTarget().GetArchitecture().GetMachine()) {
+    case llvm::Triple::x86:
     case llvm::Triple::x86_64:
       break;
     default:
