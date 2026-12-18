@@ -397,6 +397,7 @@ static const ArchDefinition g_macho_arch_def = {eArchTypeMachO,
 // clang-format off
 static const ArchDefinitionEntry g_elf_arch_entries[] = {
     {ArchSpec::eCore_sparc_generic,   llvm::ELF::EM_SPARC       }, // Sparc
+    {ArchSpec::eCore_sparc_generic,   llvm::ELF::EM_SPARC32PLUS }, // SPARC V8+
     {ArchSpec::eCore_x86_32_i386,     llvm::ELF::EM_386         }, // Intel 80386
     {ArchSpec::eCore_x86_32_i486,     llvm::ELF::EM_IAMCU       }, // Intel MCU // FIXME: is this correct?
     {ArchSpec::eCore_ppc_generic,     llvm::ELF::EM_PPC         }, // PowerPC
