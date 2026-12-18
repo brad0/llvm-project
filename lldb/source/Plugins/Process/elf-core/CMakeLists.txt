@@ -8,6 +8,7 @@ add_lldb_library(lldbPluginProcessElfCore PLUGIN
   RegisterContextELFCore_powerpc.cpp
   RegisterContextELFCore_ppc64le.cpp
   RegisterContextELFCore_s390x.cpp
+  RegisterContextELFCore_sparc.cpp
   RegisterContextELFCore_x86.cpp
   RegisterContextELFCore_riscv32.cpp
   RegisterContextELFCore_riscv64.cpp
