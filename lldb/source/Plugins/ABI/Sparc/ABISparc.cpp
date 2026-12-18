@@ -94,12 +94,13 @@ bool ABISparc::RegisterIsVolatile(const RegisterInfo *reg_info) {
     return true;
 
   // A call keeps the caller's locals and ins in its register window, and its
-  // stack pointer. %g6 and %g7 are reserved for the system.
+  // stack pointer. %g6 and %g7 are reserved for the system, and the
+  // StackGhost cookie does not change.
   return !llvm::StringSwitch<bool>(reg_info->name)
               .Cases({"g0", "g6", "g7", "o6", "sp"}, true)
               .Cases({"l0", "l1", "l2", "l3", "l4", "l5", "l6", "l7"}, true)
               .Cases({"i0", "i1", "i2", "i3", "i4", "i5", "i6", "i7"}, true)
-              .Case("fp", true)
+              .Cases({"fp", "wcookie"}, true)
               .Default(false);
 }
 

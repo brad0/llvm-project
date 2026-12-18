@@ -451,3 +451,34 @@ Status ABISysV_sparc64::SetReturnValueObject(StackFrameSP &frame_sp,
   return Status::FromErrorString(
       "Only setting simple integer and float return values is supported.");
 }
+
+void ABISysV_sparc64::FixSavedRegisterValue(Thread &thread,
+                                            const RegisterInfo &reg_info,
+                                            RegisterValue &value) {
+  // OpenBSD (StackGhost) saves the return address (%i7) of a register window
+  // XORed with a per-process cookie, which its register contexts provide as
+  // the wcookie register.
+  if (llvm::StringRef(reg_info.name) != "i7")
+    return;
+
+  RegisterContextSP reg_ctx_sp = thread.GetRegisterContext();
+  if (!reg_ctx_sp)
+    return;
+  const RegisterInfo *cookie_info =
+      reg_ctx_sp->GetRegisterInfoByName("wcookie");
+  if (!cookie_info)
+    return;
+
+  RegisterValue cookie;
+  if (!reg_ctx_sp->ReadRegister(cookie_info, cookie))
+    return;
+
+  bool success = false;
+  const uint64_t cookie_value = cookie.GetAsUInt64(0, &success);
+  if (!success || cookie_value == 0)
+    return;
+
+  const uint64_t saved_value = value.GetAsUInt64(0, &success);
+  if (success)
+    value.SetUInt64(saved_value ^ cookie_value);
+}

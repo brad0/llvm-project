@@ -16,6 +16,8 @@
 //   GPR:      uint64_t g[8], o[8], l[8], i[8], tstate, pc, npc; uint32_t y;
 //   FPR:      uint32_t f[64]; uint64_t fsr; uint32_t gsr;
 //   UserArea: GPR gpr; FPR fpr;
+// An includer that also defines DECLARE_REGISTER_INFOS_SPARC64_OPENBSD gets
+// the OpenBSD registers too, and its UserArea has a uint64_t wcookie.
 
 #define GPR_OFFSET(regname)                                                    \
   (LLVM_EXTENSION offsetof(UserArea, gpr) +                                    \
@@ -29,6 +31,8 @@
 
 // The offset of the 32-bit floating-point register word %f<num>.
 #define FPR_WORD_OFFSET(num) (FPR_OFFSET(f) + 4 * (num))
+
+#define OS_OFFSET(regname) (LLVM_EXTENSION offsetof(UserArea, regname))
 
 // RegisterKind: EHFrame, DWARF, Generic, Process Plugin, LLDB
 
@@ -248,16 +252,29 @@ static RegisterInfo g_register_infos_sparc64[] = {
     DEFINE_FPR_COMPOSITE(d28, 28),
     DEFINE_FPR_COMPOSITE(d30, 30),
 
+#ifdef DECLARE_REGISTER_INFOS_SPARC64_OPENBSD
+    // The StackGhost cookie that OpenBSD uses to encrypt the return address
+    // (%i7) in register windows saved to the stack.
+    DEFINE_CTL(wcookie, 8, OS_OFFSET(wcookie), LLDB_INVALID_REGNUM),
+#endif
 };
 
+#ifdef DECLARE_REGISTER_INFOS_SPARC64_OPENBSD
 static_assert((sizeof(g_register_infos_sparc64) /
                sizeof(g_register_infos_sparc64[0])) == k_num_registers_sparc64,
               "g_register_infos_sparc64 has wrong number of register infos");
+#else
+static_assert((sizeof(g_register_infos_sparc64) /
+               sizeof(g_register_infos_sparc64[0])) ==
+                  k_num_common_registers_sparc64,
+              "g_register_infos_sparc64 has wrong number of register infos");
+#endif
 
 #undef GPR_OFFSET
 #undef GPR_WINDOW_OFFSET
 #undef FPR_OFFSET
 #undef FPR_WORD_OFFSET
+#undef OS_OFFSET
 #undef DEFINE_GPR
 #undef DEFINE_CTL
 #undef DEFINE_FPR_S

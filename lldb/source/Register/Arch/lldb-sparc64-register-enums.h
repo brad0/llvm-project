@@ -123,7 +123,13 @@ enum {
   lldb_d30_sparc64,
   k_last_fpr_sparc64 = lldb_d30_sparc64,
 
+  // These are only available on OpenBSD.
+  k_first_openbsd_sparc64,
+  lldb_wcookie_sparc64 = k_first_openbsd_sparc64,
+  k_last_openbsd_sparc64 = lldb_wcookie_sparc64,
+
   k_num_registers_sparc64,
+  k_num_common_registers_sparc64 = k_first_openbsd_sparc64,
   k_num_gpr_registers_sparc64 = k_last_gpr_sparc64 - k_first_gpr_sparc64 + 1,
   k_num_fpr_registers_sparc64 = k_last_fpr_sparc64 - k_first_fpr_sparc64 + 1,
 };
