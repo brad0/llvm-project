@@ -73,6 +73,7 @@ are welcome:
 - FreeBSD kernel debugging for i386, x86_64, ARM, AArch64, PPC64le, RISCV64
 - NetBSD user-space debugging for i386 and x86_64
 - OpenBSD user-space debugging for i386, x86_64, ARM, AArch64, PPC, PPC64, RISCV64
+- OpenBSD kernel debugging for x86_64
 - Windows user-space debugging for i386, x86_64, ARM and AArch64 (\*)
 
 (\*) Support for Windows is under active development. Basic functionality is

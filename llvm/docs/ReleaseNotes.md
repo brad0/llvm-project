@@ -720,6 +720,7 @@ Makes programs 10x faster by doing Special New Thing.
   options have been removed and are now ignored.
 * LLDB now supports native user-space debugging on OpenBSD for i386, x86_64,
   ARM, AArch64, PPC, PPC64 and RISCV64.
+* LLDB can now debug OpenBSD kernel crash dumps on OpenBSD for x86_64.
 
 #### SBAPI
 
