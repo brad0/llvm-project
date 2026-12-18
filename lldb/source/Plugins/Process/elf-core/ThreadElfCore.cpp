@@ -25,6 +25,7 @@
 #include "Register/FreeBSD/RegisterInfoFreeBSD_x86_64.h"
 #include "Register/Linux/RegisterInfoLinux_i386.h"
 #include "Register/Linux/RegisterInfoLinux_s390x.h"
+#include "Register/Linux/RegisterInfoLinux_sparc64.h"
 #include "Register/Linux/RegisterInfoLinux_x86_64.h"
 #include "Register/NetBSD/RegisterInfoNetBSD_i386.h"
 #include "Register/NetBSD/RegisterInfoNetBSD_x86_64.h"
@@ -135,6 +136,9 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
       case llvm::Triple::ppc64le:
         reg_interface = new RegisterInfo_ppc64le(arch);
         break;
+      case llvm::Triple::sparcv9:
+        reg_interface = new RegisterInfoLinux_sparc64(arch);
+        break;
       case llvm::Triple::systemz:
         reg_interface = new RegisterInfoLinux_s390x(arch);
         break;
@@ -215,7 +219,7 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
           *this, reg_interface, m_gpregset_data, m_notes);
       break;
     case llvm::Triple::sparcv9:
-      // The sparc64 register infos provide register sets.
+      // The OpenBSD and Linux register infos both provide register sets.
       if (reg_interface)
         m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_sparc>(
             *this, static_cast<RegisterInfoAndSetInterface *>(reg_interface),
@@ -333,17 +337,21 @@ Status ELFLinuxPrStatus::Parse(const DataExtractor &data,
   pr_pgrp = data.GetU32(&offset);
   pr_sid = data.GetU32(&offset);
 
-  pr_utime.tv_sec = data.GetAddress(&offset);
-  pr_utime.tv_usec = data.GetAddress(&offset);
-
-  pr_stime.tv_sec = data.GetAddress(&offset);
-  pr_stime.tv_usec = data.GetAddress(&offset);
-
-  pr_cutime.tv_sec = data.GetAddress(&offset);
-  pr_cutime.tv_usec = data.GetAddress(&offset);
-
-  pr_cstime.tv_sec = data.GetAddress(&offset);
-  pr_cstime.tv_usec = data.GetAddress(&offset);
+  // On sparc64, tv_usec is a 32-bit int followed by padding.
+  const bool usec_is_int = arch.GetMachine() == llvm::Triple::sparcv9;
+  auto get_timeval = [&](compat_timeval &tv) {
+    tv.tv_sec = data.GetAddress(&offset);
+    if (usec_is_int) {
+      tv.tv_usec = data.GetU32(&offset);
+      offset += 4;
+    } else {
+      tv.tv_usec = data.GetAddress(&offset);
+    }
+  };
+  get_timeval(pr_utime);
+  get_timeval(pr_stime);
+  get_timeval(pr_cutime);
+  get_timeval(pr_cstime);
 
   return error;
 }
@@ -382,6 +390,7 @@ ELFLinuxPrPsInfo::ELFLinuxPrPsInfo() {
 size_t ELFLinuxPrPsInfo::GetSize(const lldb_private::ArchSpec &arch) {
   switch (arch.GetCore()) {
   case lldb_private::ArchSpec::eCore_s390x_generic:
+  case lldb_private::ArchSpec::eCore_sparc9_generic:
   case lldb_private::ArchSpec::eCore_x86_64_x86_64:
     return sizeof(ELFLinuxPrPsInfo);
   case lldb_private::ArchSpec::eCore_x86_32_i386:

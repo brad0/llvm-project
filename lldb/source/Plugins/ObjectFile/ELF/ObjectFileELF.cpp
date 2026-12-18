@@ -1351,7 +1351,9 @@ ObjectFileELF::RefineModuleDetailsFromNote(lldb_private::DataExtractor &data,
             return error;
           }
           llvm::StringRef path(cstr);
-          if (path.contains("/lib/x86_64-linux-gnu") || path.contains("/lib/i386-linux-gnu")) {
+          // Multiarch library directories, such as /lib/x86_64-linux-gnu or
+          // /usr/lib/sparc64-linux-gnu, show that this is a Linux core file.
+          if (path.contains("-linux-gnu")) {
             arch_spec.GetTriple().setOS(llvm::Triple::OSType::Linux);
             break;
           }
