@@ -31,7 +31,7 @@ lldb::UnixSignalsSP UnixSignals::Create(const ArchSpec &arch) {
   const auto &triple = arch.GetTriple();
   switch (triple.getOS()) {
   case llvm::Triple::Linux:
-    return std::make_shared<LinuxSignals>();
+    return std::make_shared<LinuxSignals>(triple);
   case llvm::Triple::FreeBSD:
     return std::make_shared<FreeBSDSignals>();
   case llvm::Triple::NetBSD:
