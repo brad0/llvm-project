@@ -727,6 +727,7 @@ Makes programs 10x faster by doing Special New Thing.
 * The libedit based readline module for the embedded Python interpreter is now
   enabled on OpenBSD. GNU readline is no longer loaded together with libedit,
   which fixes the symbol size mismatch warnings printed when LLDB starts.
+* LLDB can now debug OpenBSD kernel crash dumps on OpenBSD for x86_64.
 
 #### SBAPI
 

@@ -63,9 +63,9 @@ protected:
 private:
   std::string m_thread_name;
   lldb::RegisterContextSP m_thread_reg_ctx_sp;
-  [[maybe_unused]] lldb::addr_t m_pcb;
+  lldb::addr_t m_pcb;
   // The pcb was filled in by savectx() rather than cpu_switchto().
-  [[maybe_unused]] bool m_savectx;
+  bool m_savectx;
   std::string m_crash_reason;
 };
 
