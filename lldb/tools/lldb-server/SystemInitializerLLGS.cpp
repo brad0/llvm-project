@@ -54,6 +54,11 @@ using HostObjectFile = ObjectFileELF;
 #include "Plugins/Instruction/RISCV/EmulateInstructionRISCV.h"
 #endif
 
+#if defined(__sparc__)
+#define LLDB_TARGET_SPARC
+#include "Plugins/Instruction/SPARC/EmulateInstructionSPARC.h"
+#endif
+
 using namespace lldb_private;
 
 llvm::Error SystemInitializerLLGS::Initialize() {
@@ -77,6 +82,9 @@ llvm::Error SystemInitializerLLGS::Initialize() {
 #if defined(LLDB_TARGET_RISCV)
   EmulateInstructionRISCV::Initialize();
 #endif
+#if defined(LLDB_TARGET_SPARC)
+  EmulateInstructionSPARC::Initialize();
+#endif
 
   return llvm::Error::success();
 }
@@ -98,6 +106,9 @@ void SystemInitializerLLGS::Terminate() {
 #endif
 #if defined(LLDB_TARGET_RISCV)
   EmulateInstructionRISCV::Terminate();
+#endif
+#if defined(LLDB_TARGET_SPARC)
+  EmulateInstructionSPARC::Terminate();
 #endif
 
   SystemInitializerCommon::Terminate();

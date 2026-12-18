@@ -2143,6 +2143,13 @@ llvm::ArrayRef<uint8_t> Platform::SoftwareTrapOpcodeBytes(const ArchSpec &arch,
         llvm::ArrayRef<uint8_t>(g_ppc64le_opcode, sizeof(g_ppc64le_opcode));
   } break;
 
+  case llvm::Triple::sparc:
+  case llvm::Triple::sparcv9: {
+    static const uint8_t g_sparc_opcode[] = {0x91, 0xd0, 0x20, 0x01}; // ta 1
+    trap_opcode =
+        llvm::ArrayRef<uint8_t>(g_sparc_opcode, sizeof(g_sparc_opcode));
+  } break;
+
   case llvm::Triple::x86:
   case llvm::Triple::x86_64: {
     static const uint8_t g_i386_opcode[] = {0xCC};

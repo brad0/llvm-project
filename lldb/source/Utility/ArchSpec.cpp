@@ -1155,6 +1155,9 @@ void ArchSpec::UpdateCore() {
   // "amdgpu9.42"), but all share the generic LLDB AMDGPU core definition.
   if (m_triple.getArch() == llvm::Triple::amdgpu) {
     core_def = FindCoreDefinition(eCore_amd_gpu);
+  } else if (m_triple.getArch() == llvm::Triple::sparcv9) {
+    // Triples spell the architecture as either "sparcv9" or "sparc64".
+    core_def = FindCoreDefinition(eCore_sparc9_generic);
   } else {
     core_def = FindCoreDefinition(m_triple.getArchName());
   }

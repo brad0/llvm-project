@@ -642,6 +642,8 @@ DWARFCallFrameInfo::ParseFDE(dw_offset_t dwarf_offset,
   UnwindPlan::Row row = cie->initial_row;
   std::vector<UnwindPlan::Row> stack;
 
+  const ArchSpec arch = m_objfile.GetArchitecture();
+
   UnwindPlan::Row::AbstractRegisterLocation reg_location;
   while (m_cfi_data.ValidOffset(offset) && offset < end_offset) {
     uint8_t inst = m_cfi_data.GetU8(&offset);
@@ -778,6 +780,29 @@ DWARFCallFrameInfo::ParseFDE(dw_offset_t dwarf_offset,
           row = std::move(stack.back());
           stack.pop_back();
           row.SetOffset(offset);
+          break;
+        }
+
+        case DW_CFA_GNU_window_save: // 0x2d
+        {
+          // This opcode is DW_CFA_AARCH64_negate_ra_state on AArch64, which
+          // does not change where any register is saved.
+          if (!arch.GetTriple().isSPARC())
+            break;
+
+          // The function has executed a SPARC save instruction, which gave it
+          // a new register window. The caller's outs (%o0-%o7) are now in the
+          // ins (%i0-%i7), and the caller's locals and ins (%l0-%l7 and
+          // %i0-%i7) are saved in the register save area at the CFA.
+          const uint32_t reg_size = arch.GetAddressByteSize();
+          for (uint32_t reg_num = 8; reg_num < 16; ++reg_num) {
+            reg_location.SetInRegister(reg_num + 16);
+            row.SetRegisterInfo(reg_num, reg_location);
+          }
+          for (uint32_t reg_num = 16; reg_num < 32; ++reg_num) {
+            reg_location.SetAtCFAPlusOffset((reg_num - 16) * reg_size);
+            row.SetRegisterInfo(reg_num, reg_location);
+          }
           break;
         }
 
