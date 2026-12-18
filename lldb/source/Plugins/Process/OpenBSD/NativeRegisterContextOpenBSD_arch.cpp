@@ -15,7 +15,7 @@
 
 #if !defined(__aarch64__) && !defined(__arm__) && !defined(__i386__) &&        \
     !defined(__powerpc__) && !(defined(__riscv) && __riscv_xlen == 64) &&      \
-    !defined(__x86_64__)
+    !defined(__sparc64__) && !defined(__x86_64__)
 
 #include "Plugins/Process/OpenBSD/NativeRegisterContextOpenBSD.h"
 
