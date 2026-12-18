@@ -31,6 +31,7 @@ add_lldb_unittest(ProcessUtilityTests
 
 add_lldb_unittest(RegisterSupportTests
   PARTIAL_SOURCES_INTENDED
+  RegisterInfoLinux_sparc64Test.cpp
   RegisterInfo_x86Test.cpp
   ${PLATFORM_SOURCES}
 
