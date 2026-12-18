@@ -10,6 +10,7 @@
 #include "gtest/gtest.h"
 
 #include "lldb/Target/UnixSignals.h"
+#include "lldb/Utility/ArchSpec.h"
 #include "llvm/Support/FormatVariadic.h"
 
 using namespace lldb;
@@ -229,4 +230,48 @@ TEST(UnixSignalsTest, GetFilteredSignals) {
   auto signal4 = signals.GetFilteredSignals(true, false, true);
   expected = {4};
   EXPECT_EQ_ARRAYS(expected, signal4);
+}
+
+TEST(UnixSignalsTest, LinuxSPARC) {
+  // SPARC uses the SunOS numbers for the signals from SIGEMT to SIGUSR2.
+  UnixSignalsSP generic =
+      UnixSignals::Create(ArchSpec("x86_64-unknown-linux-gnu"));
+  UnixSignalsSP sparc64 =
+      UnixSignals::Create(ArchSpec("sparcv9-unknown-linux-gnu"));
+  UnixSignalsSP sparc =
+      UnixSignals::Create(ArchSpec("sparc-unknown-linux-gnu"));
+
+  EXPECT_EQ(7, generic->GetSignalNumberFromName("SIGBUS"));
+  EXPECT_EQ(17, generic->GetSignalNumberFromName("SIGCHLD"));
+
+  for (const UnixSignalsSP &signals : {sparc64, sparc}) {
+    EXPECT_EQ(7, signals->GetSignalNumberFromName("SIGEMT"));
+    EXPECT_EQ(10, signals->GetSignalNumberFromName("SIGBUS"));
+    EXPECT_EQ(11, signals->GetSignalNumberFromName("SIGSEGV"));
+    EXPECT_EQ(12, signals->GetSignalNumberFromName("SIGSYS"));
+    EXPECT_EQ(16, signals->GetSignalNumberFromName("SIGURG"));
+    EXPECT_EQ(17, signals->GetSignalNumberFromName("SIGSTOP"));
+    EXPECT_EQ(18, signals->GetSignalNumberFromName("SIGTSTP"));
+    EXPECT_EQ(19, signals->GetSignalNumberFromName("SIGCONT"));
+    EXPECT_EQ(20, signals->GetSignalNumberFromName("SIGCHLD"));
+    EXPECT_EQ(20, signals->GetSignalNumberFromName("SIGCLD"));
+    EXPECT_EQ(23, signals->GetSignalNumberFromName("SIGIO"));
+    EXPECT_EQ(29, signals->GetSignalNumberFromName("SIGLOST"));
+    EXPECT_EQ(29, signals->GetSignalNumberFromName("SIGPWR"));
+    EXPECT_EQ(30, signals->GetSignalNumberFromName("SIGUSR1"));
+    EXPECT_EQ(31, signals->GetSignalNumberFromName("SIGUSR2"));
+    EXPECT_EQ(34, signals->GetSignalNumberFromName("SIGRTMIN"));
+    EXPECT_EQ(64, signals->GetSignalNumberFromName("SIGRTMAX"));
+    EXPECT_EQ(LLDB_INVALID_SIGNAL_NUMBER,
+              signals->GetSignalNumberFromName("SIGSTKFLT"));
+
+    EXPECT_EQ("SIGBUS: illegal alignment (fault address=0x1001)",
+              signals->GetSignalDescription(10, 1, 0x1001));
+    EXPECT_EQ("SIGEMT: tag overflow", signals->GetSignalDescription(7, 1));
+    EXPECT_EQ("SIGSEGV: precise MCD exception (fault address=0x2000)",
+              signals->GetSignalDescription(11, 7, 0x2000));
+    EXPECT_EQ("SIGUSR1: sent by tkill system call (sender pid=912, uid=99)",
+              signals->GetSignalDescription(30, -6, std::nullopt, std::nullopt,
+                                            std::nullopt, 912, 99));
+  }
 }
