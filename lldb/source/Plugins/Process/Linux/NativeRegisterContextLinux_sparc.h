@@ -70,14 +70,16 @@ private:
 
   Status WriteUInt(const RegisterInfo &reg_info, uint64_t value);
 
-  // Large enough for the sparc64 register sets.
+  // Large enough for the sparc64 and the 32-bit SPARC register sets.
   alignas(8) uint8_t m_gpr[36 * 8];
-  alignas(8) uint8_t m_fpr[35 * 8];
+  alignas(8) uint8_t m_fpr[99 * 4];
   bool m_gpr_is_valid = false;
   bool m_fpr_is_valid = false;
 
   const RegisterInfo *m_npc_info;
-  const RegisterInfo *m_tstate_info;
+  // %tstate, or %psr for 32-bit processes, and its "in syscall" bit.
+  const RegisterInfo *m_flags_info = nullptr;
+  uint64_t m_syscall_bit = 0;
 };
 
 } // namespace process_linux
