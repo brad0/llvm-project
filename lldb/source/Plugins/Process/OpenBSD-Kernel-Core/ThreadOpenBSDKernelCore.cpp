@@ -13,6 +13,8 @@
 #include "lldb/Utility/Log.h"
 
 #include "ProcessOpenBSDKernelCore.h"
+#include "Register/OpenBSD/RegisterInfoOpenBSD_i386.h"
+#include "RegisterContextOpenBSDKernelCore_i386.h"
 
 using namespace lldb;
 using namespace lldb_private;
@@ -52,6 +54,11 @@ ThreadOpenBSDKernelCore::CreateRegisterContextForFrame(StackFrame *frame) {
     ArchSpec arch = process->GetTarget().GetArchitecture();
 
     switch (arch.GetMachine()) {
+    case llvm::Triple::x86:
+      m_thread_reg_ctx_sp =
+          std::make_shared<RegisterContextOpenBSDKernelCore_i386>(
+              *this, new RegisterInfoOpenBSD_i386(arch), m_pcb, m_savectx);
+      break;
     default:
       assert(false &&
              "Unsupported architecture passed to ThreadOpenBSDKernelCore");
@@ -68,6 +75,9 @@ ThreadOpenBSDKernelCore::CreateRegisterContextForFrame(StackFrame *frame) {
 std::optional<lldb::addr_t> ThreadOpenBSDKernelCore::ReadSavedStackPointer(
     ProcessOpenBSDKernelCore &process, lldb::addr_t pcb_addr) {
   switch (process.GetTarget().GetArchitecture().GetMachine()) {
+  case llvm::Triple::x86:
+    return RegisterContextOpenBSDKernelCore_i386::ReadSavedStackPointer(
+        process, pcb_addr);
   default:
     return std::nullopt;
   }
