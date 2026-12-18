@@ -14,7 +14,6 @@
 #include <sys/utsname.h>
 #endif
 
-#include "Plugins/Process/Utility/LinuxSignals.h"
 #include "Register/Arch/lldb-riscv-register-enums.h"
 #include "Utility/ARM64_DWARF_Registers.h"
 #include "lldb/Core/Debugger.h"
@@ -23,6 +22,7 @@
 #include "lldb/Symbol/UnwindPlan.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/Target.h"
+#include "lldb/Target/UnixSignals.h"
 #include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/FileSpec.h"
 #include "lldb/Utility/LLDBLog.h"
@@ -573,18 +573,18 @@ CompilerType PlatformLinux::GetSiginfoType(const llvm::Triple &triple) {
   return siginfo_type;
 }
 
-static std::string GetDescriptionFromSiginfo(lldb::ValueObjectSP siginfo_sp) {
+static std::string GetDescriptionFromSiginfo(const UnixSignals &signals,
+                                             lldb::ValueObjectSP siginfo_sp) {
   if (!siginfo_sp)
     return "";
 
-  lldb_private::LinuxSignals linux_signals;
   int code = siginfo_sp->GetChildMemberWithName("si_code")->GetValueAsSigned(0);
   int signo =
       siginfo_sp->GetChildMemberWithName("si_signo")->GetValueAsSigned(-1);
 
   auto sifields = siginfo_sp->GetChildMemberWithName("_sifields");
   if (!sifields)
-    return linux_signals.GetSignalDescription(signo, code);
+    return signals.GetSignalDescription(signo, code);
 
   // declare everything that we can populate later.
   std::optional<lldb::addr_t> addr;
@@ -592,6 +592,14 @@ static std::string GetDescriptionFromSiginfo(lldb::ValueObjectSP siginfo_sp) {
   std::optional<lldb::addr_t> lower;
   std::optional<uint32_t> pid;
   std::optional<uint32_t> uid;
+
+  // The signal numbers are those of the target, which can differ from the
+  // host's (e.g. SIGBUS on SPARC).
+  const bool is_sigsegv = signo == signals.GetSignalNumberFromName("SIGSEGV");
+  const bool is_fault = is_sigsegv ||
+                        signo == signals.GetSignalNumberFromName("SIGILL") ||
+                        signo == signals.GetSignalNumberFromName("SIGFPE") ||
+                        signo == signals.GetSignalNumberFromName("SIGBUS");
 
   // The negative si_codes are special and mean this signal was sent from user
   // space not the kernel. These take precedence because they break some of the
@@ -607,55 +615,31 @@ static std::string GetDescriptionFromSiginfo(lldb::ValueObjectSP siginfo_sp) {
       if (uid_sp)
         uid = uid_sp->GetValueAsUnsigned(-1);
     }
-  } else {
-
-    switch (signo) {
-    case SIGILL:
-    case SIGFPE:
-    case SIGBUS: {
-      auto sigfault = sifields->GetChildMemberWithName("_sigfault");
-      if (!sigfault)
-        break;
-
-      auto addr_sp = sigfault->GetChildMemberWithName("si_addr");
-      if (addr_sp)
-        addr = addr_sp->GetValueAsUnsigned(-1);
-      break;
-    }
-    case SIGSEGV: {
-      auto sigfault = sifields->GetChildMemberWithName("_sigfault");
-      if (!sigfault)
-        break;
-
+  } else if (is_fault) {
+    auto sigfault = sifields->GetChildMemberWithName("_sigfault");
+    if (sigfault) {
       auto addr_sp = sigfault->GetChildMemberWithName("si_addr");
       if (addr_sp)
         addr = addr_sp->GetValueAsUnsigned(-1);
 
-      auto bounds_sp = sigfault->GetChildMemberWithName("_bounds");
-      if (!bounds_sp)
-        break;
+      auto bounds_sp =
+          is_sigsegv ? sigfault->GetChildMemberWithName("_bounds") : nullptr;
+      auto addr_bnds_sp =
+          bounds_sp ? bounds_sp->GetChildMemberWithName("_addr_bnd") : nullptr;
+      if (addr_bnds_sp) {
+        auto lower_sp = addr_bnds_sp->GetChildMemberWithName("_lower");
+        if (lower_sp)
+          lower = lower_sp->GetValueAsUnsigned(-1);
 
-      auto addr_bnds_sp = bounds_sp->GetChildMemberWithName("_addr_bnd");
-      if (!addr_bnds_sp)
-        break;
-
-      auto lower_sp = addr_bnds_sp->GetChildMemberWithName("_lower");
-      if (lower_sp)
-        lower = lower_sp->GetValueAsUnsigned(-1);
-
-      auto upper_sp = addr_bnds_sp->GetChildMemberWithName("_upper");
-      if (upper_sp)
-        upper = upper_sp->GetValueAsUnsigned(-1);
-
-      break;
-    }
-    default:
-      break;
+        auto upper_sp = addr_bnds_sp->GetChildMemberWithName("_upper");
+        if (upper_sp)
+          upper = upper_sp->GetValueAsUnsigned(-1);
+      }
     }
   }
 
-  return linux_signals.GetSignalDescription(signo, code, addr, lower, upper,
-                                            pid, uid);
+  return signals.GetSignalDescription(signo, code, addr, lower, upper, pid,
+                                      uid);
 }
 
 lldb::StopInfoSP PlatformLinux::GetStopInfoFromSiginfo(Thread &thread) {
@@ -667,7 +651,12 @@ lldb::StopInfoSP PlatformLinux::GetStopInfoFromSiginfo(Thread &thread) {
   if (!signo_sp || !sicode_sp)
     return {};
 
-  std::string siginfo_description = GetDescriptionFromSiginfo(siginfo_sp);
+  ProcessSP process_sp = thread.GetProcess();
+  if (!process_sp)
+    return {};
+
+  std::string siginfo_description =
+      GetDescriptionFromSiginfo(*process_sp->GetUnixSignals(), siginfo_sp);
   if (siginfo_description.empty())
     return StopInfo::CreateStopReasonWithSignal(
         thread, signo_sp->GetValueAsUnsigned(-1));

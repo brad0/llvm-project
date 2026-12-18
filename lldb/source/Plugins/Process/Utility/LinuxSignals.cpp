@@ -8,11 +8,19 @@
 
 #include "LinuxSignals.h"
 
-// mips-linux debugging is not supported and mips uses different numbers for
-// some signals (e.g. SIGBUS) on linux, so we skip the static checks below. The
-// definitions here can be used for debugging non-mips targets on a mips-hosted
-// lldb.
-#if defined(__linux__) && !defined(__mips__)
+// The signal and signal code numbers are checked against the host's when
+// building on Linux. MIPS and SPARC use different numbers for some signals
+// (e.g. SIGBUS), so the generic numbers are not checked on those hosts and the
+// SPARC numbers are only checked on SPARC hosts. mips-linux debugging is not
+// supported.
+#if defined(__linux__) && !defined(__mips__) && !defined(__sparc__)
+#define LLDB_CHECK_LINUX_SIGNALS
+#endif
+#if defined(__linux__) && defined(__sparc__)
+#define LLDB_CHECK_LINUX_SPARC_SIGNALS
+#endif
+
+#if defined(LLDB_CHECK_LINUX_SIGNALS) || defined(LLDB_CHECK_LINUX_SPARC_SIGNALS)
 #include <csignal>
 
 #ifndef SEGV_BNDERR
@@ -20,6 +28,15 @@
 #endif
 #ifndef SEGV_PKUERR
 #define SEGV_PKUERR 4
+#endif
+#ifndef SEGV_ACCADI
+#define SEGV_ACCADI 5
+#endif
+#ifndef SEGV_ADIDERR
+#define SEGV_ADIDERR 6
+#endif
+#ifndef SEGV_ADIPERR
+#define SEGV_ADIPERR 7
 #endif
 #ifndef SEGV_MTEAERR
 #define SEGV_MTEAERR 8
@@ -29,6 +46,9 @@
 #endif
 #ifndef SEGV_CPERR
 #define SEGV_CPERR 10
+#endif
+#ifndef EMT_TAGOVF
+#define EMT_TAGOVF 1
 #endif
 #ifndef SI_QUEUE
 #define SI_QUEUE -1
@@ -54,50 +74,78 @@
 #ifndef SI_ASYNCNL
 #define SI_ASYNCNL -60
 #endif
+#endif
 
-#define ADD_SIGCODE(signal_name, signal_value, code_name, code_value, ...)     \
+#define CHECKED_SIGCODE(signal_name, signal_value, code_name, code_value, ...) \
   static_assert(signal_name == signal_value,                                   \
                 "Value mismatch for signal number " #signal_name);             \
   static_assert(code_name == code_value,                                       \
                 "Value mismatch for signal code " #code_name);                 \
   AddSignalCode(signal_value, code_value, __VA_ARGS__)
-#else
-#define ADD_SIGCODE(signal_name, signal_value, code_name, code_value, ...)     \
+#define UNCHECKED_SIGCODE(signal_name, signal_value, code_name, code_value,    \
+                          ...)                                                 \
   AddSignalCode(signal_value, code_value, __VA_ARGS__)
-#endif /* if defined(__linux__) && !defined(__mips__) */
+
+#ifdef LLDB_CHECK_LINUX_SIGNALS
+#define ADD_SIGCODE CHECKED_SIGCODE
+#else
+#define ADD_SIGCODE UNCHECKED_SIGCODE
+#endif
+#ifdef LLDB_CHECK_LINUX_SPARC_SIGNALS
+#define ADD_SPARC_SIGCODE CHECKED_SIGCODE
+#else
+#define ADD_SPARC_SIGCODE UNCHECKED_SIGCODE
+#endif
+
 // See siginfo.h in the Linux Kernel, these codes can be sent for any signal.
+#define ADD_SI_CODES(add_code, signo)                                          \
+  add_code(signo, signo, SI_USER, 0, "sent by kill, sigsend or raise",         \
+           SignalCodePrintOption::Sender);                                     \
+  add_code(signo, signo, SI_KERNEL, 0x80, "sent by kernel (SI_KERNEL)",        \
+           SignalCodePrintOption::Sender);                                     \
+  add_code(signo, signo, SI_QUEUE, -1, "sent by sigqueue",                     \
+           SignalCodePrintOption::Sender);                                     \
+  add_code(signo, signo, SI_TIMER, -2, "sent by timer expiration",             \
+           SignalCodePrintOption::Sender);                                     \
+  add_code(signo, signo, SI_MESGQ, -3, "sent by real time mesq state change",  \
+           SignalCodePrintOption::Sender);                                     \
+  add_code(signo, signo, SI_ASYNCIO, -4, "sent by AIO completion",             \
+           SignalCodePrintOption::Sender);                                     \
+  add_code(signo, signo, SI_SIGIO, -5, "sent by queued SIGIO",                 \
+           SignalCodePrintOption::Sender);                                     \
+  add_code(signo, signo, SI_TKILL, -6, "sent by tkill system call",            \
+           SignalCodePrintOption::Sender);                                     \
+  add_code(signo, signo, SI_DETHREAD, -7,                                      \
+           "sent by execve() killing subsidiary threads",                      \
+           SignalCodePrintOption::Sender);                                     \
+  add_code(signo, signo, SI_ASYNCNL, -60,                                      \
+           "sent by glibc async name lookup completion",                       \
+           SignalCodePrintOption::Sender)
+
 #define ADD_LINUX_SIGNAL(signo, name, ...)                                     \
   AddSignal(signo, name, __VA_ARGS__);                                         \
-  ADD_SIGCODE(signo, signo, SI_USER, 0, "sent by kill, sigsend or raise",      \
-              SignalCodePrintOption::Sender);                                  \
-  ADD_SIGCODE(signo, signo, SI_KERNEL, 0x80, "sent by kernel (SI_KERNEL)",     \
-              SignalCodePrintOption::Sender);                                  \
-  ADD_SIGCODE(signo, signo, SI_QUEUE, -1, "sent by sigqueue",                  \
-              SignalCodePrintOption::Sender);                                  \
-  ADD_SIGCODE(signo, signo, SI_TIMER, -2, "sent by timer expiration",          \
-              SignalCodePrintOption::Sender);                                  \
-  ADD_SIGCODE(signo, signo, SI_MESGQ, -3,                                      \
-              "sent by real time mesq state change",                           \
-              SignalCodePrintOption::Sender);                                  \
-  ADD_SIGCODE(signo, signo, SI_ASYNCIO, -4, "sent by AIO completion",          \
-              SignalCodePrintOption::Sender);                                  \
-  ADD_SIGCODE(signo, signo, SI_SIGIO, -5, "sent by queued SIGIO",              \
-              SignalCodePrintOption::Sender);                                  \
-  ADD_SIGCODE(signo, signo, SI_TKILL, -6, "sent by tkill system call",         \
-              SignalCodePrintOption::Sender);                                  \
-  ADD_SIGCODE(signo, signo, SI_DETHREAD, -7,                                   \
-              "sent by execve() killing subsidiary threads",                   \
-              SignalCodePrintOption::Sender);                                  \
-  ADD_SIGCODE(signo, signo, SI_ASYNCNL, -60,                                   \
-              "sent by glibc async name lookup completion",                    \
-              SignalCodePrintOption::Sender);
+  ADD_SI_CODES(ADD_SIGCODE, signo)
+
+#define ADD_LINUX_SPARC_SIGNAL(signo, name, ...)                               \
+  AddSignal(signo, name, __VA_ARGS__);                                         \
+  ADD_SI_CODES(ADD_SPARC_SIGCODE, signo)
 
 using namespace lldb_private;
 
 LinuxSignals::LinuxSignals() : UnixSignals() { Reset(); }
 
+LinuxSignals::LinuxSignals(const llvm::Triple &triple)
+    : UnixSignals(), m_sparc(triple.isSPARC()) {
+  Reset();
+}
+
 void LinuxSignals::Reset() {
   m_signals.clear();
+  if (m_sparc) {
+    ResetSPARC();
+    return;
+  }
+
   // clang-format off
   //               SIGNO   NAME            SUPPRESS  STOP    NOTIFY  DESCRIPTION
   //               ======  ==============  ========  ======  ======  ===================================================
@@ -201,5 +249,111 @@ void LinuxSignals::Reset() {
   ADD_LINUX_SIGNAL(62,     "SIGRTMAX-2",   false,    false,  false,  "real time signal 28");
   ADD_LINUX_SIGNAL(63,     "SIGRTMAX-1",   false,    false,  false,  "real time signal 29");
   ADD_LINUX_SIGNAL(64,     "SIGRTMAX",     false,    false,  false,  "real time signal 30");
+  // clang-format on
+}
+
+// SPARC uses the SunOS numbers for the signals from SIGEMT to SIGUSR2.
+void LinuxSignals::ResetSPARC() {
+  // clang-format off
+  //                     SIGNO   NAME            SUPPRESS  STOP    NOTIFY  DESCRIPTION
+  //                     ======  ==============  ========  ======  ======  ===================================================
+  ADD_LINUX_SPARC_SIGNAL(1,      "SIGHUP",       false,    true,   true,   "hangup");
+  ADD_LINUX_SPARC_SIGNAL(2,      "SIGINT",       true,     true,   true,   "interrupt");
+  ADD_LINUX_SPARC_SIGNAL(3,      "SIGQUIT",      false,    true,   true,   "quit");
+
+  ADD_LINUX_SPARC_SIGNAL(4,      "SIGILL",       false,    true,   true,   "illegal instruction");
+  ADD_SPARC_SIGCODE(SIGILL, 4, ILL_ILLOPC, 1, "illegal opcode");
+  ADD_SPARC_SIGCODE(SIGILL, 4, ILL_ILLOPN, 2, "illegal operand");
+  ADD_SPARC_SIGCODE(SIGILL, 4, ILL_ILLADR, 3, "illegal addressing mode");
+  ADD_SPARC_SIGCODE(SIGILL, 4, ILL_ILLTRP, 4, "illegal trap");
+  ADD_SPARC_SIGCODE(SIGILL, 4, ILL_PRVOPC, 5, "privileged opcode");
+  ADD_SPARC_SIGCODE(SIGILL, 4, ILL_PRVREG, 6, "privileged register");
+  ADD_SPARC_SIGCODE(SIGILL, 4, ILL_COPROC, 7, "coprocessor error");
+  ADD_SPARC_SIGCODE(SIGILL, 4, ILL_BADSTK, 8, "internal stack error");
+
+  ADD_LINUX_SPARC_SIGNAL(5,      "SIGTRAP",      true,     true,   true,   "trace trap (not reset when caught)");
+  ADD_LINUX_SPARC_SIGNAL(6,      "SIGABRT",      false,    true,   true,   "abort()/IOT trap", "SIGIOT");
+
+  ADD_LINUX_SPARC_SIGNAL(7,      "SIGEMT",       false,    true,   true,   "emulation trap");
+  ADD_SPARC_SIGCODE(SIGEMT, 7, EMT_TAGOVF, 1, "tag overflow");
+
+  ADD_LINUX_SPARC_SIGNAL(8,      "SIGFPE",       false,    true,   true,   "floating point exception");
+  ADD_SPARC_SIGCODE(SIGFPE, 8, FPE_INTDIV, 1, "integer divide by zero");
+  ADD_SPARC_SIGCODE(SIGFPE, 8, FPE_INTOVF, 2, "integer overflow");
+  ADD_SPARC_SIGCODE(SIGFPE, 8, FPE_FLTDIV, 3, "floating point divide by zero");
+  ADD_SPARC_SIGCODE(SIGFPE, 8, FPE_FLTOVF, 4, "floating point overflow");
+  ADD_SPARC_SIGCODE(SIGFPE, 8, FPE_FLTUND, 5, "floating point underflow");
+  ADD_SPARC_SIGCODE(SIGFPE, 8, FPE_FLTRES, 6, "floating point inexact result");
+  ADD_SPARC_SIGCODE(SIGFPE, 8, FPE_FLTINV, 7, "floating point invalid operation");
+  ADD_SPARC_SIGCODE(SIGFPE, 8, FPE_FLTSUB, 8, "subscript out of range");
+
+  ADD_LINUX_SPARC_SIGNAL(9,      "SIGKILL",      false,    true,   true,   "kill");
+
+  ADD_LINUX_SPARC_SIGNAL(10,     "SIGBUS",       false,    true,   true,   "bus error");
+  ADD_SPARC_SIGCODE(SIGBUS, 10, BUS_ADRALN, 1, "illegal alignment", SignalCodePrintOption::Address);
+  ADD_SPARC_SIGCODE(SIGBUS, 10, BUS_ADRERR, 2, "illegal address", SignalCodePrintOption::Address);
+  ADD_SPARC_SIGCODE(SIGBUS, 10, BUS_OBJERR, 3, "hardware error", SignalCodePrintOption::Address);
+
+  ADD_LINUX_SPARC_SIGNAL(11,     "SIGSEGV",      false,    true,   true,   "segmentation violation");
+  ADD_SPARC_SIGCODE(SIGSEGV, 11, SEGV_MAPERR,  1, "address not mapped to object", SignalCodePrintOption::Address);
+  ADD_SPARC_SIGCODE(SIGSEGV, 11, SEGV_ACCERR,  2, "invalid permissions for mapped object", SignalCodePrintOption::Address);
+  ADD_SPARC_SIGCODE(SIGSEGV, 11, SEGV_ACCADI,  5, "ADI not enabled for mapped object", SignalCodePrintOption::Address);
+  ADD_SPARC_SIGCODE(SIGSEGV, 11, SEGV_ADIDERR, 6, "disrupting MCD error", SignalCodePrintOption::Address);
+  ADD_SPARC_SIGCODE(SIGSEGV, 11, SEGV_ADIPERR, 7, "precise MCD exception", SignalCodePrintOption::Address);
+  ADD_SPARC_SIGCODE(SIGSEGV, 11, SI_KERNEL, 0x80, "invalid address", SignalCodePrintOption::Address);
+
+  ADD_LINUX_SPARC_SIGNAL(12,     "SIGSYS",       false,    true,   true,   "invalid system call");
+  ADD_LINUX_SPARC_SIGNAL(13,     "SIGPIPE",      false,    true,   true,   "write to pipe with reading end closed");
+  ADD_LINUX_SPARC_SIGNAL(14,     "SIGALRM",      false,    false,  false,  "alarm");
+  ADD_LINUX_SPARC_SIGNAL(15,     "SIGTERM",      false,    true,   true,   "termination requested");
+  ADD_LINUX_SPARC_SIGNAL(16,     "SIGURG",       false,    true,   true,   "urgent data on socket");
+  ADD_LINUX_SPARC_SIGNAL(17,     "SIGSTOP",      true,     true,   true,   "process stop");
+  ADD_LINUX_SPARC_SIGNAL(18,     "SIGTSTP",      false,    true,   true,   "tty stop");
+  ADD_LINUX_SPARC_SIGNAL(19,     "SIGCONT",      false,    false,  true,   "process continue");
+  ADD_LINUX_SPARC_SIGNAL(20,     "SIGCHLD",      false,    false,  true,   "child status has changed", "SIGCLD");
+  ADD_LINUX_SPARC_SIGNAL(21,     "SIGTTIN",      false,    true,   true,   "background tty read");
+  ADD_LINUX_SPARC_SIGNAL(22,     "SIGTTOU",      false,    true,   true,   "background tty write");
+  ADD_LINUX_SPARC_SIGNAL(23,     "SIGIO",        false,    true,   true,   "input/output ready/Pollable event", "SIGPOLL");
+  ADD_LINUX_SPARC_SIGNAL(24,     "SIGXCPU",      false,    true,   true,   "CPU resource exceeded");
+  ADD_LINUX_SPARC_SIGNAL(25,     "SIGXFSZ",      false,    true,   true,   "file size limit exceeded");
+  ADD_LINUX_SPARC_SIGNAL(26,     "SIGVTALRM",    false,    true,   true,   "virtual time alarm");
+  ADD_LINUX_SPARC_SIGNAL(27,     "SIGPROF",      false,    false,  false,  "profiling time alarm");
+  ADD_LINUX_SPARC_SIGNAL(28,     "SIGWINCH",     false,    false,  false,  "window size changes");
+  ADD_LINUX_SPARC_SIGNAL(29,     "SIGLOST",      false,    true,   true,   "resource lost", "SIGPWR");
+  ADD_LINUX_SPARC_SIGNAL(30,     "SIGUSR1",      false,    true,   true,   "user defined signal 1");
+  ADD_LINUX_SPARC_SIGNAL(31,     "SIGUSR2",      false,    true,   true,   "user defined signal 2");
+  ADD_LINUX_SPARC_SIGNAL(32,     "SIG32",        false,    false,  false,  "threading library internal signal 1");
+  ADD_LINUX_SPARC_SIGNAL(33,     "SIG33",        false,    false,  false,  "threading library internal signal 2");
+  ADD_LINUX_SPARC_SIGNAL(34,     "SIGRTMIN",     false,    false,  false,  "real time signal 0");
+  ADD_LINUX_SPARC_SIGNAL(35,     "SIGRTMIN+1",   false,    false,  false,  "real time signal 1");
+  ADD_LINUX_SPARC_SIGNAL(36,     "SIGRTMIN+2",   false,    false,  false,  "real time signal 2");
+  ADD_LINUX_SPARC_SIGNAL(37,     "SIGRTMIN+3",   false,    false,  false,  "real time signal 3");
+  ADD_LINUX_SPARC_SIGNAL(38,     "SIGRTMIN+4",   false,    false,  false,  "real time signal 4");
+  ADD_LINUX_SPARC_SIGNAL(39,     "SIGRTMIN+5",   false,    false,  false,  "real time signal 5");
+  ADD_LINUX_SPARC_SIGNAL(40,     "SIGRTMIN+6",   false,    false,  false,  "real time signal 6");
+  ADD_LINUX_SPARC_SIGNAL(41,     "SIGRTMIN+7",   false,    false,  false,  "real time signal 7");
+  ADD_LINUX_SPARC_SIGNAL(42,     "SIGRTMIN+8",   false,    false,  false,  "real time signal 8");
+  ADD_LINUX_SPARC_SIGNAL(43,     "SIGRTMIN+9",   false,    false,  false,  "real time signal 9");
+  ADD_LINUX_SPARC_SIGNAL(44,     "SIGRTMIN+10",  false,    false,  false,  "real time signal 10");
+  ADD_LINUX_SPARC_SIGNAL(45,     "SIGRTMIN+11",  false,    false,  false,  "real time signal 11");
+  ADD_LINUX_SPARC_SIGNAL(46,     "SIGRTMIN+12",  false,    false,  false,  "real time signal 12");
+  ADD_LINUX_SPARC_SIGNAL(47,     "SIGRTMIN+13",  false,    false,  false,  "real time signal 13");
+  ADD_LINUX_SPARC_SIGNAL(48,     "SIGRTMIN+14",  false,    false,  false,  "real time signal 14");
+  ADD_LINUX_SPARC_SIGNAL(49,     "SIGRTMIN+15",  false,    false,  false,  "real time signal 15");
+  ADD_LINUX_SPARC_SIGNAL(50,     "SIGRTMAX-14",  false,    false,  false,  "real time signal 16"); // switching to SIGRTMAX-xxx to match "kill -l" output
+  ADD_LINUX_SPARC_SIGNAL(51,     "SIGRTMAX-13",  false,    false,  false,  "real time signal 17");
+  ADD_LINUX_SPARC_SIGNAL(52,     "SIGRTMAX-12",  false,    false,  false,  "real time signal 18");
+  ADD_LINUX_SPARC_SIGNAL(53,     "SIGRTMAX-11",  false,    false,  false,  "real time signal 19");
+  ADD_LINUX_SPARC_SIGNAL(54,     "SIGRTMAX-10",  false,    false,  false,  "real time signal 20");
+  ADD_LINUX_SPARC_SIGNAL(55,     "SIGRTMAX-9",   false,    false,  false,  "real time signal 21");
+  ADD_LINUX_SPARC_SIGNAL(56,     "SIGRTMAX-8",   false,    false,  false,  "real time signal 22");
+  ADD_LINUX_SPARC_SIGNAL(57,     "SIGRTMAX-7",   false,    false,  false,  "real time signal 23");
+  ADD_LINUX_SPARC_SIGNAL(58,     "SIGRTMAX-6",   false,    false,  false,  "real time signal 24");
+  ADD_LINUX_SPARC_SIGNAL(59,     "SIGRTMAX-5",   false,    false,  false,  "real time signal 25");
+  ADD_LINUX_SPARC_SIGNAL(60,     "SIGRTMAX-4",   false,    false,  false,  "real time signal 26");
+  ADD_LINUX_SPARC_SIGNAL(61,     "SIGRTMAX-3",   false,    false,  false,  "real time signal 27");
+  ADD_LINUX_SPARC_SIGNAL(62,     "SIGRTMAX-2",   false,    false,  false,  "real time signal 28");
+  ADD_LINUX_SPARC_SIGNAL(63,     "SIGRTMAX-1",   false,    false,  false,  "real time signal 29");
+  ADD_LINUX_SPARC_SIGNAL(64,     "SIGRTMAX",     false,    false,  false,  "real time signal 30");
   // clang-format on
 }
