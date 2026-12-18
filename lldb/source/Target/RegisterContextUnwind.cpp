@@ -1236,6 +1236,9 @@ bool RegisterContextUnwind::ReadRegisterValueFromRegisterLocation(
         reg_info, regloc.location.target_memory_location, reg_info->byte_size,
         value));
     success = error.Success();
+    if (success)
+      if (ABISP abi_sp = m_thread.GetProcess()->GetABI())
+        abi_sp->FixSavedRegisterValue(m_thread, *reg_info, value);
   } break;
   default:
     llvm_unreachable("Unknown ConcreteRegisterLocation type.");
@@ -1275,9 +1278,12 @@ bool RegisterContextUnwind::WriteRegisterValueToRegisterLocation(
   case UnwindLLDB::ConcreteRegisterLocation::eRegisterSavedAtHostMemoryLocation:
     llvm_unreachable("FIXME debugger inferior function call unwind");
   case UnwindLLDB::ConcreteRegisterLocation::eRegisterSavedAtMemoryLocation: {
+    RegisterValue saved_value = value;
+    if (ABISP abi_sp = m_thread.GetProcess()->GetABI())
+      abi_sp->FixSavedRegisterValue(m_thread, *reg_info, saved_value);
     Status error(WriteRegisterValueToMemory(
         reg_info, regloc.location.target_memory_location, reg_info->byte_size,
-        value));
+        saved_value));
     success = error.Success();
   } break;
   default:

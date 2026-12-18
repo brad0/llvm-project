@@ -1030,6 +1030,7 @@ static DataExtractor ConvertOpenBSDAuxv(const DataExtractor &data) {
 
 llvm::Error ProcessElfCore::parseOpenBSDNotes(llvm::ArrayRef<CoreNote> notes) {
   int signo = 0;
+  std::optional<CoreNote> wcookie_note;
   for (const auto &note : notes) {
     llvm::StringRef name = note.info.n_name;
 
@@ -1041,6 +1042,9 @@ llvm::Error ProcessElfCore::parseOpenBSDNotes(llvm::ArrayRef<CoreNote> notes) {
         break;
       case OPENBSD::NT_AUXV:
         m_auxv = ConvertOpenBSDAuxv(note.data);
+        break;
+      case OPENBSD::NT_WCOOKIE:
+        wcookie_note = note;
         break;
       default:
         break;
@@ -1076,12 +1080,17 @@ llvm::Error ProcessElfCore::parseOpenBSDNotes(llvm::ArrayRef<CoreNote> notes) {
     return llvm::createStringError(
         "Error parsing OpenBSD core notes: No thread notes found");
 
-  for (const ThreadData &thread_data : m_thread_data) {
+  for (ThreadData &thread_data : m_thread_data) {
     if (thread_data.gpregset.GetByteSize() == 0)
       return llvm::createStringError(
           "Error parsing OpenBSD core notes: No general purpose registers "
           "for thread " +
           llvm::Twine(thread_data.tid));
+
+    // The StackGhost cookie is per process, but the register contexts of the
+    // threads need it to read the return addresses saved on the stack.
+    if (wcookie_note)
+      thread_data.notes.push_back(*wcookie_note);
   }
 
   m_thread_data.front().signo = signo;

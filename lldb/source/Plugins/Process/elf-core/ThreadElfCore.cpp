@@ -29,6 +29,7 @@
 #include "Register/NetBSD/RegisterInfoNetBSD_i386.h"
 #include "Register/NetBSD/RegisterInfoNetBSD_x86_64.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_i386.h"
+#include "Register/OpenBSD/RegisterInfoOpenBSD_sparc64.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_x86_64.h"
 #include "RegisterContextELFCore_arm.h"
 #include "RegisterContextELFCore_arm64.h"
@@ -38,6 +39,7 @@
 #include "RegisterContextELFCore_riscv32.h"
 #include "RegisterContextELFCore_riscv64.h"
 #include "RegisterContextELFCore_s390x.h"
+#include "RegisterContextELFCore_sparc.h"
 #include "RegisterContextELFCore_x86.h"
 #include "RegisterContextLinuxCore_x86.h"
 #include "ThreadElfCore.h"
@@ -152,6 +154,9 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
       switch (arch.GetMachine()) {
       case llvm::Triple::aarch64:
         break;
+      case llvm::Triple::sparcv9:
+        reg_interface = new RegisterInfoOpenBSD_sparc64(arch);
+        break;
       case llvm::Triple::x86:
         reg_interface = new RegisterInfoOpenBSD_i386(arch);
         break;
@@ -208,6 +213,13 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
     case llvm::Triple::ppc64le:
       m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_ppc64le>(
           *this, reg_interface, m_gpregset_data, m_notes);
+      break;
+    case llvm::Triple::sparcv9:
+      // The sparc64 register infos provide register sets.
+      if (reg_interface)
+        m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_sparc>(
+            *this, static_cast<RegisterInfoAndSetInterface *>(reg_interface),
+            m_gpregset_data, m_notes);
       break;
     case llvm::Triple::systemz:
       m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_s390x>(

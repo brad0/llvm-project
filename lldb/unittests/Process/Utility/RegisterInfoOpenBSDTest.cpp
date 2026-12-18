@@ -19,9 +19,11 @@
 #include "gtest/gtest.h"
 
 #include "Register/Arch/lldb-arm64-register-enums.h"
+#include "Register/Arch/lldb-sparc64-register-enums.h"
 #include "Register/Arch/lldb-x86-register-enums.h"
 #include "Register/Common/RegisterInfo_arm64.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_i386.h"
+#include "Register/OpenBSD/RegisterInfoOpenBSD_sparc64.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_x86_64.h"
 
 #include <cstddef>
@@ -244,3 +246,64 @@ TEST(RegisterInfoOpenBSDTest, arm64) {
 }
 
 #endif // defined(__aarch64__)
+
+#if defined(__sparc64__)
+
+TEST(RegisterInfoOpenBSDTest, sparc64) {
+  ArchSpec arch{"sparcv9-unknown-openbsd"};
+  RegisterInfoOpenBSD_sparc64 reg_ctx{arch};
+
+  EXPECT_EQ(reg_ctx.GetGPRSize(), sizeof(reg));
+
+  EXPECT_REG(lldb_tstate_sparc64, offsetof(reg, r_tstate),
+             sizeof(reg::r_tstate));
+  EXPECT_REG(lldb_pc_sparc64, offsetof(reg, r_pc), sizeof(reg::r_pc));
+  EXPECT_REG(lldb_npc_sparc64, offsetof(reg, r_npc), sizeof(reg::r_npc));
+  EXPECT_REG(lldb_y_sparc64, offsetof(reg, r_y), sizeof(reg::r_y));
+
+  for (uint32_t i = 0; i < 8; ++i) {
+    EXPECT_REG(lldb_g0_sparc64 + i,
+               offsetof(reg, r_global) + i * sizeof(reg::r_global[0]),
+               sizeof(reg::r_global[0]))
+        << "g" << i;
+    EXPECT_REG(lldb_o0_sparc64 + i,
+               offsetof(reg, r_out) + i * sizeof(reg::r_out[0]),
+               sizeof(reg::r_out[0]))
+        << "o" << i;
+    EXPECT_REG(lldb_l0_sparc64 + i,
+               offsetof(reg, r_local) + i * sizeof(reg::r_local[0]),
+               sizeof(reg::r_local[0]))
+        << "l" << i;
+    EXPECT_REG(lldb_i0_sparc64 + i,
+               offsetof(reg, r_in) + i * sizeof(reg::r_in[0]),
+               sizeof(reg::r_in[0]))
+        << "i" << i;
+  }
+
+  // struct fpreg follows struct reg. fr_regs holds the 32-bit halves of the
+  // floating-point registers.
+  const size_t base_offset = sizeof(reg);
+  const size_t word_size = sizeof(fpreg::fr_regs[0]);
+  for (uint32_t i = 0; i < 32; ++i)
+    EXPECT_REG(lldb_f0_sparc64 + i,
+               base_offset + offsetof(fpreg, fr_regs) + i * word_size,
+               word_size)
+        << "f" << i;
+  for (uint32_t i = 0; i < 16; ++i) {
+    EXPECT_REG(lldb_f32_sparc64 + i,
+               base_offset + offsetof(fpreg, fr_regs) +
+                   (32 + i * 2) * word_size,
+               2 * word_size)
+        << "f" << 32 + i * 2;
+    EXPECT_REG(lldb_d0_sparc64 + i,
+               base_offset + offsetof(fpreg, fr_regs) + i * 2 * word_size,
+               2 * word_size)
+        << "d" << i * 2;
+  }
+  EXPECT_REG(lldb_fsr_sparc64, base_offset + offsetof(fpreg, fr_fsr),
+             sizeof(fpreg::fr_fsr));
+  EXPECT_REG(lldb_gsr_sparc64, base_offset + offsetof(fpreg, fr_gsr),
+             sizeof(fpreg::fr_gsr));
+}
+
+#endif // defined(__sparc64__)

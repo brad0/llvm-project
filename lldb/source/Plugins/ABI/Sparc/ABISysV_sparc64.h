@@ -36,6 +36,10 @@ public:
     return cfa != 0 && (cfa & 0xf) == 0;
   }
 
+  void FixSavedRegisterValue(lldb_private::Thread &thread,
+                             const lldb_private::RegisterInfo &reg_info,
+                             lldb_private::RegisterValue &value) override;
+
   const lldb_private::RegisterInfo *
   GetRegisterInfoArray(uint32_t &count) override;
 
