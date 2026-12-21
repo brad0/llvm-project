@@ -266,23 +266,29 @@ let DecoderNamespace = "MicroMips" in {
                 MFC1_FM_MM<0x60>, ISA_MICROMIPS;
 
   let mayRaiseFPException = 1, Uses = [FCR31] in {
-    def RECIP_S_MM : MMRel, ABSS_FT<"recip.s", FGR32Opnd, FGR32Opnd>,
+    def RECIP_S_MM : MMRel, ABSS_FT<"recip.s", FGR32Opnd, FGR32Opnd,
+                                    MipsRecip>,
                        ROUND_W_FM_MM<0b0, 0b01001000>, ISA_MICROMIPS;
-    def RECIP_D32_MM : MMRel, ABSS_FT<"recip.d", AFGR64Opnd, AFGR64Opnd>,
+    def RECIP_D32_MM : MMRel, ABSS_FT<"recip.d", AFGR64Opnd, AFGR64Opnd,
+                                      MipsRecip>,
                        ROUND_W_FM_MM<0b1, 0b01001000>, ISA_MICROMIPS, FGR_32 {
       let BaseOpcode = "RECIP_D32";
     }
     let DecoderNamespace = "MicroMipsFP64" in
-      def RECIP_D64_MM : MMRel, ABSS_FT<"recip.d", FGR64Opnd, FGR64Opnd>,
+      def RECIP_D64_MM : MMRel, ABSS_FT<"recip.d", FGR64Opnd, FGR64Opnd,
+                                        MipsRecip>,
                        ROUND_W_FM_MM<0b1, 0b01001000>, ISA_MICROMIPS, FGR_64;
-    def RSQRT_S_MM : MMRel, ABSS_FT<"rsqrt.s", FGR32Opnd, FGR32Opnd>,
+    def RSQRT_S_MM : MMRel, ABSS_FT<"rsqrt.s", FGR32Opnd, FGR32Opnd,
+                                    MipsRsqrt>,
                      ROUND_W_FM_MM<0b0, 0b00001000>, ISA_MICROMIPS;
-    def RSQRT_D32_MM : MMRel, ABSS_FT<"rsqrt.d", AFGR64Opnd, AFGR64Opnd>,
+    def RSQRT_D32_MM : MMRel, ABSS_FT<"rsqrt.d", AFGR64Opnd, AFGR64Opnd,
+                                      MipsRsqrt>,
                      ROUND_W_FM_MM<0b1, 0b00001000>, ISA_MICROMIPS, FGR_32 {
       let BaseOpcode = "RSQRT_D32";
     }
     let DecoderNamespace = "MicroMipsFP64" in
-      def RSQRT_D64_MM : MMRel, ABSS_FT<"rsqrt.d", FGR64Opnd, FGR64Opnd>,
+      def RSQRT_D64_MM : MMRel, ABSS_FT<"rsqrt.d", FGR64Opnd, FGR64Opnd,
+                                        MipsRsqrt>,
                          ROUND_W_FM_MM<0b1, 0b00001000>, ISA_MICROMIPS, FGR_64;
   }
 }

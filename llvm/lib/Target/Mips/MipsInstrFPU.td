@@ -470,7 +470,8 @@ let AdditionalPredicates = [NotInMicroMips], mayRaiseFPException = 1, Uses = [FC
   def RECIP_S : MMRel, ABSS_FT<"recip.s", FGR32Opnd, FGR32Opnd,
                                MipsRecip>,
                 ABSS_FM<0b010101, 0x10>, INSN_MIPS4_32R2;
-  def RECIP_D32 : MMRel, ABSS_FT<"recip.d", AFGR64Opnd, AFGR64Opnd>,
+  def RECIP_D32 : MMRel, ABSS_FT<"recip.d", AFGR64Opnd, AFGR64Opnd,
+                                 MipsRecip>,
                   ABSS_FM<0b010101, 0x11>, INSN_MIPS4_32R2, FGR_32 {
     let BaseOpcode = "RECIP_D32";
   }
@@ -482,7 +483,8 @@ let AdditionalPredicates = [NotInMicroMips], mayRaiseFPException = 1, Uses = [FC
   def RSQRT_S : MMRel, ABSS_FT<"rsqrt.s", FGR32Opnd, FGR32Opnd,
                                MipsRsqrt>,
                 ABSS_FM<0b010110, 0x10>, INSN_MIPS4_32R2;
-  def RSQRT_D32 : MMRel, ABSS_FT<"rsqrt.d", AFGR64Opnd, AFGR64Opnd>,
+  def RSQRT_D32 : MMRel, ABSS_FT<"rsqrt.d", AFGR64Opnd, AFGR64Opnd,
+                                 MipsRsqrt>,
                   ABSS_FM<0b010110, 0x11>, INSN_MIPS4_32R2, FGR_32 {
     let BaseOpcode = "RSQRT_D32";
   }

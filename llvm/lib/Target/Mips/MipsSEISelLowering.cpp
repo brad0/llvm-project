@@ -172,9 +172,11 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
     setOperationAction(ISD::GET_ROUNDING, MVT::i32, Custom);
     setOperationAction(ISD::SET_ROUNDING, MVT::Other, Custom);
 
-    if (Subtarget.hasMips32r6() && !Subtarget.inMicroMipsMode()) {
+    // RECIP.fmt and RSQRT.fmt are available from MIPS IV and MIPS32r2.
+    if (Subtarget.hasMips4_32r2())
       setTargetDAGCombine(ISD::FDIV);
 
+    if (Subtarget.hasMips32r6() && !Subtarget.inMicroMipsMode()) {
       // RINT uses the current rounding mode and may raise inexact.
       setOperationAction(ISD::FRINT, MVT::f32, Legal);
       setOperationAction(ISD::STRICT_FRINT, MVT::f32, Legal);
@@ -1241,9 +1243,12 @@ MipsSETargetLowering::PerformDAGCombine(SDNode *N, DAGCombinerInfo &DCI) const {
 
   switch (N->getOpcode()) {
   case ISD::FDIV: {
+    // MIPS64r1 leaves RECIP.D and RSQRT.D unpredictable on paired FPRs, so
+    // before MIPS32r2 use them only with 64-bit FPRs.
     EVT VT = N->getValueType(0);
     if (VT != MVT::f32 &&
-        (VT != MVT::f64 || Subtarget.isSingleFloat() || !Subtarget.isFP64bit()))
+        (VT != MVT::f64 || Subtarget.isSingleFloat() ||
+         (!Subtarget.isFP64bit() && !Subtarget.hasMips32r2())))
       return SDValue();
 
     // RECIP and RSQRT are approximations. Require fast on every operation

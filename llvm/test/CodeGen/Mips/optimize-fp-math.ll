@@ -7,6 +7,9 @@
 ; RUN: llc -mtriple=mips64el -mcpu=mips64r6 -mattr=+msa < %s | FileCheck %s --check-prefixes=R6,R6-N64,R6-N64-LE
 ; RUN: llc -mtriple=mips64 -mcpu=mips64r6 -mattr=-msa < %s | FileCheck %s --check-prefixes=R6,R6-N64,R6-N64-BE
 ; RUN: llc -mtriple=mipsel -mcpu=mips32r2 < %s | FileCheck %s --check-prefix=R2
+; RUN: llc -mtriple=mipsel -mcpu=mips4 < %s | FileCheck %s --check-prefix=MIPS4
+; RUN: llc -mtriple=mipsel -mcpu=mips32r2 -mattr=+micromips < %s | FileCheck %s --check-prefix=MMR2
+; RUN: llc -mtriple=mipsel -mcpu=mips32r6 -mattr=+micromips < %s | FileCheck %s --check-prefix=MMR6
 
 define float @test_sqrtf_float_(float %a) {
 ; 32-LABEL: test_sqrtf_float_:
@@ -104,6 +107,65 @@ define float @test_sqrtf_float_(float %a) {
 ; R2-NEXT:    lw $ra, 20($sp) # 4-byte Folded Reload
 ; R2-NEXT:    jr $ra
 ; R2-NEXT:    addiu $sp, $sp, 24
+;
+; MIPS4-LABEL: test_sqrtf_float_:
+; MIPS4:       # %bb.0: # %entry
+; MIPS4-NEXT:    sqrt.s $f0, $f12
+; MIPS4-NEXT:    c.un.s $f0, $f0
+; MIPS4-NEXT:    bc1t $BB0_2
+; MIPS4-NEXT:    nop
+; MIPS4-NEXT:  # %bb.1: # %entry.split
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    nop
+; MIPS4-NEXT:  $BB0_2: # %call.sqrt
+; MIPS4-NEXT:    addiu $sp, $sp, -24
+; MIPS4-NEXT:    .cfi_def_cfa_offset 24
+; MIPS4-NEXT:    sw $ra, 20($sp) # 4-byte Folded Spill
+; MIPS4-NEXT:    .cfi_offset 31, -4
+; MIPS4-NEXT:    jal sqrtf
+; MIPS4-NEXT:    nop
+; MIPS4-NEXT:    lw $ra, 20($sp) # 4-byte Folded Reload
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    addiu $sp, $sp, 24
+;
+; MMR2-LABEL: test_sqrtf_float_:
+; MMR2:       # %bb.0: # %entry
+; MMR2-NEXT:    sqrt.s $f0, $f12
+; MMR2-NEXT:    c.un.s $f0, $f0
+; MMR2-NEXT:    bc1f $BB0_2
+; MMR2-NEXT:    nop
+; MMR2-NEXT:  # %bb.1: # %entry
+; MMR2-NEXT:    j $BB0_3
+; MMR2-NEXT:    nop
+; MMR2-NEXT:  $BB0_2: # %entry.split
+; MMR2-NEXT:    jrc $ra
+; MMR2-NEXT:  $BB0_3: # %call.sqrt
+; MMR2-NEXT:    addiusp -24
+; MMR2-NEXT:    .cfi_def_cfa_offset 24
+; MMR2-NEXT:    sw $ra, 20($sp) # 4-byte Folded Spill
+; MMR2-NEXT:    .cfi_offset 31, -4
+; MMR2-NEXT:    jal sqrtf
+; MMR2-NEXT:    nop
+; MMR2-NEXT:    lw $ra, 20($sp) # 4-byte Folded Reload
+; MMR2-NEXT:    addiusp 24
+; MMR2-NEXT:    jrc $ra
+;
+; MMR6-LABEL: test_sqrtf_float_:
+; MMR6:       # %bb.0: # %entry
+; MMR6-NEXT:    sqrt.s $f0, $f12
+; MMR6-NEXT:    cmp.un.s $f1, $f0, $f0
+; MMR6-NEXT:    bc1nezc $f1, $BB0_2
+; MMR6-NEXT:  # %bb.1: # %entry.split
+; MMR6-NEXT:    jrc $ra
+; MMR6-NEXT:  $BB0_2: # %call.sqrt
+; MMR6-NEXT:    addiu $sp, $sp, -24
+; MMR6-NEXT:    .cfi_def_cfa_offset 24
+; MMR6-NEXT:    sw $ra, 20($sp) # 4-byte Folded Spill
+; MMR6-NEXT:    .cfi_offset 31, -4
+; MMR6-NEXT:    balc sqrtf
+; MMR6-NEXT:    lw $ra, 20($sp) # 4-byte Folded Reload
+; MMR6-NEXT:    addiu $sp, $sp, 24
+; MMR6-NEXT:    jrc $ra
 entry:
   %call = tail call float @sqrtf(float %a)
   ret float %call
@@ -207,6 +269,65 @@ define double @test_sqrt_double_(double %a) {
 ; R2-NEXT:    lw $ra, 20($sp) # 4-byte Folded Reload
 ; R2-NEXT:    jr $ra
 ; R2-NEXT:    addiu $sp, $sp, 24
+;
+; MIPS4-LABEL: test_sqrt_double_:
+; MIPS4:       # %bb.0: # %entry
+; MIPS4-NEXT:    sqrt.d $f0, $f12
+; MIPS4-NEXT:    c.un.d $f0, $f0
+; MIPS4-NEXT:    bc1t $BB1_2
+; MIPS4-NEXT:    nop
+; MIPS4-NEXT:  # %bb.1: # %entry.split
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    nop
+; MIPS4-NEXT:  $BB1_2: # %call.sqrt
+; MIPS4-NEXT:    addiu $sp, $sp, -24
+; MIPS4-NEXT:    .cfi_def_cfa_offset 24
+; MIPS4-NEXT:    sw $ra, 20($sp) # 4-byte Folded Spill
+; MIPS4-NEXT:    .cfi_offset 31, -4
+; MIPS4-NEXT:    jal sqrt
+; MIPS4-NEXT:    nop
+; MIPS4-NEXT:    lw $ra, 20($sp) # 4-byte Folded Reload
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    addiu $sp, $sp, 24
+;
+; MMR2-LABEL: test_sqrt_double_:
+; MMR2:       # %bb.0: # %entry
+; MMR2-NEXT:    sqrt.d $f0, $f12
+; MMR2-NEXT:    c.un.d $f0, $f0
+; MMR2-NEXT:    bc1f $BB1_2
+; MMR2-NEXT:    nop
+; MMR2-NEXT:  # %bb.1: # %entry
+; MMR2-NEXT:    j $BB1_3
+; MMR2-NEXT:    nop
+; MMR2-NEXT:  $BB1_2: # %entry.split
+; MMR2-NEXT:    jrc $ra
+; MMR2-NEXT:  $BB1_3: # %call.sqrt
+; MMR2-NEXT:    addiusp -24
+; MMR2-NEXT:    .cfi_def_cfa_offset 24
+; MMR2-NEXT:    sw $ra, 20($sp) # 4-byte Folded Spill
+; MMR2-NEXT:    .cfi_offset 31, -4
+; MMR2-NEXT:    jal sqrt
+; MMR2-NEXT:    nop
+; MMR2-NEXT:    lw $ra, 20($sp) # 4-byte Folded Reload
+; MMR2-NEXT:    addiusp 24
+; MMR2-NEXT:    jrc $ra
+;
+; MMR6-LABEL: test_sqrt_double_:
+; MMR6:       # %bb.0: # %entry
+; MMR6-NEXT:    sqrt.d $f0, $f12
+; MMR6-NEXT:    cmp.un.d $f1, $f0, $f0
+; MMR6-NEXT:    bc1nezc $f1, $BB1_2
+; MMR6-NEXT:  # %bb.1: # %entry.split
+; MMR6-NEXT:    jrc $ra
+; MMR6-NEXT:  $BB1_2: # %call.sqrt
+; MMR6-NEXT:    addiu $sp, $sp, -24
+; MMR6-NEXT:    .cfi_def_cfa_offset 24
+; MMR6-NEXT:    sw $ra, 20($sp) # 4-byte Folded Spill
+; MMR6-NEXT:    .cfi_offset 31, -4
+; MMR6-NEXT:    balc sqrt
+; MMR6-NEXT:    lw $ra, 20($sp) # 4-byte Folded Reload
+; MMR6-NEXT:    addiu $sp, $sp, 24
+; MMR6-NEXT:    jrc $ra
 entry:
   %call = tail call double @sqrt(double %a)
   ret double %call
@@ -227,14 +348,8 @@ define float @inv_s(float %x) {
 ;
 ; 64-LABEL: inv_s:
 ; 64:       # %bb.0:
-; 64-NEXT:    lui $1, %highest(.LCPI2_0)
-; 64-NEXT:    daddiu $1, $1, %higher(.LCPI2_0)
-; 64-NEXT:    dsll $1, $1, 16
-; 64-NEXT:    daddiu $1, $1, %hi(.LCPI2_0)
-; 64-NEXT:    dsll $1, $1, 16
-; 64-NEXT:    lwc1 $f0, %lo(.LCPI2_0)($1)
 ; 64-NEXT:    jr $ra
-; 64-NEXT:    div.s $f0, $f0, $f12
+; 64-NEXT:    recip.s $f0, $f12
 ;
 ; R6-LABEL: inv_s:
 ; R6:       # %bb.0:
@@ -243,10 +358,23 @@ define float @inv_s(float %x) {
 ;
 ; R2-LABEL: inv_s:
 ; R2:       # %bb.0:
-; R2-NEXT:    lui $1, %hi($CPI2_0)
-; R2-NEXT:    lwc1 $f0, %lo($CPI2_0)($1)
 ; R2-NEXT:    jr $ra
-; R2-NEXT:    div.s $f0, $f0, $f12
+; R2-NEXT:    recip.s $f0, $f12
+;
+; MIPS4-LABEL: inv_s:
+; MIPS4:       # %bb.0:
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    recip.s $f0, $f12
+;
+; MMR2-LABEL: inv_s:
+; MMR2:       # %bb.0:
+; MMR2-NEXT:    jr $ra
+; MMR2-NEXT:    recip.s $f0, $f12
+;
+; MMR6-LABEL: inv_s:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    recip.s $f0, $f12
+; MMR6-NEXT:    jrc $ra
   %r = fdiv fast float 1.0, %x
   ret float %r
 }
@@ -261,14 +389,8 @@ define double @inv_d(double %x) {
 ;
 ; 64-LABEL: inv_d:
 ; 64:       # %bb.0:
-; 64-NEXT:    lui $1, %highest(.LCPI3_0)
-; 64-NEXT:    daddiu $1, $1, %higher(.LCPI3_0)
-; 64-NEXT:    dsll $1, $1, 16
-; 64-NEXT:    daddiu $1, $1, %hi(.LCPI3_0)
-; 64-NEXT:    dsll $1, $1, 16
-; 64-NEXT:    ldc1 $f0, %lo(.LCPI3_0)($1)
 ; 64-NEXT:    jr $ra
-; 64-NEXT:    div.d $f0, $f0, $f12
+; 64-NEXT:    recip.d $f0, $f12
 ;
 ; R6-LABEL: inv_d:
 ; R6:       # %bb.0:
@@ -277,11 +399,25 @@ define double @inv_d(double %x) {
 ;
 ; R2-LABEL: inv_d:
 ; R2:       # %bb.0:
-; R2-NEXT:    lui $1, 16368
-; R2-NEXT:    mtc1 $zero, $f0
-; R2-NEXT:    mthc1 $1, $f0
 ; R2-NEXT:    jr $ra
-; R2-NEXT:    div.d $f0, $f0, $f12
+; R2-NEXT:    recip.d $f0, $f12
+;
+; MIPS4-LABEL: inv_d:
+; MIPS4:       # %bb.0:
+; MIPS4-NEXT:    lui $1, %hi($CPI3_0)
+; MIPS4-NEXT:    ldc1 $f0, %lo($CPI3_0)($1)
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    div.d $f0, $f0, $f12
+;
+; MMR2-LABEL: inv_d:
+; MMR2:       # %bb.0:
+; MMR2-NEXT:    jr $ra
+; MMR2-NEXT:    recip.d $f0, $f12
+;
+; MMR6-LABEL: inv_d:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    recip.d $f0, $f12
+; MMR6-NEXT:    jrc $ra
   %r = fdiv fast double 1.0, %x
   ret double %r
 }
@@ -297,15 +433,8 @@ define float @rsq_s(float %x) {
 ;
 ; 64-LABEL: rsq_s:
 ; 64:       # %bb.0:
-; 64-NEXT:    sqrt.s $f0, $f12
-; 64-NEXT:    lui $1, %highest(.LCPI4_0)
-; 64-NEXT:    daddiu $1, $1, %higher(.LCPI4_0)
-; 64-NEXT:    dsll $1, $1, 16
-; 64-NEXT:    daddiu $1, $1, %hi(.LCPI4_0)
-; 64-NEXT:    dsll $1, $1, 16
-; 64-NEXT:    lwc1 $f1, %lo(.LCPI4_0)($1)
 ; 64-NEXT:    jr $ra
-; 64-NEXT:    div.s $f0, $f1, $f0
+; 64-NEXT:    rsqrt.s $f0, $f12
 ;
 ; R6-LABEL: rsq_s:
 ; R6:       # %bb.0:
@@ -314,11 +443,23 @@ define float @rsq_s(float %x) {
 ;
 ; R2-LABEL: rsq_s:
 ; R2:       # %bb.0:
-; R2-NEXT:    sqrt.s $f0, $f12
-; R2-NEXT:    lui $1, %hi($CPI4_0)
-; R2-NEXT:    lwc1 $f1, %lo($CPI4_0)($1)
 ; R2-NEXT:    jr $ra
-; R2-NEXT:    div.s $f0, $f1, $f0
+; R2-NEXT:    rsqrt.s $f0, $f12
+;
+; MIPS4-LABEL: rsq_s:
+; MIPS4:       # %bb.0:
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    rsqrt.s $f0, $f12
+;
+; MMR2-LABEL: rsq_s:
+; MMR2:       # %bb.0:
+; MMR2-NEXT:    jr $ra
+; MMR2-NEXT:    rsqrt.s $f0, $f12
+;
+; MMR6-LABEL: rsq_s:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    rsqrt.s $f0, $f12
+; MMR6-NEXT:    jrc $ra
   %s = call fast float @llvm.sqrt.f32(float %x)
   %r = fdiv fast float 1.0, %s
   ret float %r
@@ -335,15 +476,8 @@ define double @rsq_d(double %x) {
 ;
 ; 64-LABEL: rsq_d:
 ; 64:       # %bb.0:
-; 64-NEXT:    sqrt.d $f0, $f12
-; 64-NEXT:    lui $1, %highest(.LCPI5_0)
-; 64-NEXT:    daddiu $1, $1, %higher(.LCPI5_0)
-; 64-NEXT:    dsll $1, $1, 16
-; 64-NEXT:    daddiu $1, $1, %hi(.LCPI5_0)
-; 64-NEXT:    dsll $1, $1, 16
-; 64-NEXT:    ldc1 $f1, %lo(.LCPI5_0)($1)
 ; 64-NEXT:    jr $ra
-; 64-NEXT:    div.d $f0, $f1, $f0
+; 64-NEXT:    rsqrt.d $f0, $f12
 ;
 ; R6-LABEL: rsq_d:
 ; R6:       # %bb.0:
@@ -352,12 +486,26 @@ define double @rsq_d(double %x) {
 ;
 ; R2-LABEL: rsq_d:
 ; R2:       # %bb.0:
-; R2-NEXT:    lui $1, 16368
-; R2-NEXT:    mtc1 $zero, $f0
-; R2-NEXT:    mthc1 $1, $f0
-; R2-NEXT:    sqrt.d $f2, $f12
 ; R2-NEXT:    jr $ra
-; R2-NEXT:    div.d $f0, $f0, $f2
+; R2-NEXT:    rsqrt.d $f0, $f12
+;
+; MIPS4-LABEL: rsq_d:
+; MIPS4:       # %bb.0:
+; MIPS4-NEXT:    sqrt.d $f0, $f12
+; MIPS4-NEXT:    lui $1, %hi($CPI5_0)
+; MIPS4-NEXT:    ldc1 $f2, %lo($CPI5_0)($1)
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    div.d $f0, $f2, $f0
+;
+; MMR2-LABEL: rsq_d:
+; MMR2:       # %bb.0:
+; MMR2-NEXT:    jr $ra
+; MMR2-NEXT:    rsqrt.d $f0, $f12
+;
+; MMR6-LABEL: rsq_d:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    rsqrt.d $f0, $f12
+; MMR6-NEXT:    jrc $ra
   %s = call fast double @llvm.sqrt.f64(double %x)
   %r = fdiv fast double 1.0, %s
   ret double %r
@@ -406,6 +554,27 @@ define float @inv_plain(float %x) {
 ; R2-NEXT:    lwc1 $f0, %lo($CPI6_0)($1)
 ; R2-NEXT:    jr $ra
 ; R2-NEXT:    div.s $f0, $f0, $f12
+;
+; MIPS4-LABEL: inv_plain:
+; MIPS4:       # %bb.0:
+; MIPS4-NEXT:    lui $1, %hi($CPI6_0)
+; MIPS4-NEXT:    lwc1 $f0, %lo($CPI6_0)($1)
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    div.s $f0, $f0, $f12
+;
+; MMR2-LABEL: inv_plain:
+; MMR2:       # %bb.0:
+; MMR2-NEXT:    lui $1, %hi($CPI6_0)
+; MMR2-NEXT:    lwc1 $f0, %lo($CPI6_0)($1)
+; MMR2-NEXT:    jr $ra
+; MMR2-NEXT:    div.s $f0, $f0, $f12
+;
+; MMR6-LABEL: inv_plain:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    lui $1, %hi($CPI6_0)
+; MMR6-NEXT:    lwc1 $f0, %lo($CPI6_0)($1)
+; MMR6-NEXT:    div.s $f0, $f0, $f12
+; MMR6-NEXT:    jrc $ra
   %r = fdiv float 1.0, %x
   ret float %r
 }
@@ -444,6 +613,29 @@ define double @inv_arcp(double %x) {
 ; R2-NEXT:    mthc1 $1, $f0
 ; R2-NEXT:    jr $ra
 ; R2-NEXT:    div.d $f0, $f0, $f12
+;
+; MIPS4-LABEL: inv_arcp:
+; MIPS4:       # %bb.0:
+; MIPS4-NEXT:    lui $1, %hi($CPI7_0)
+; MIPS4-NEXT:    ldc1 $f0, %lo($CPI7_0)($1)
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    div.d $f0, $f0, $f12
+;
+; MMR2-LABEL: inv_arcp:
+; MMR2:       # %bb.0:
+; MMR2-NEXT:    lui $1, 16368
+; MMR2-NEXT:    mtc1 $zero, $f0
+; MMR2-NEXT:    mthc1 $1, $f0
+; MMR2-NEXT:    jr $ra
+; MMR2-NEXT:    div.d $f0, $f0, $f12
+;
+; MMR6-LABEL: inv_arcp:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    lui $1, 16368
+; MMR6-NEXT:    mtc1 $zero, $f0
+; MMR6-NEXT:    mthc1 $1, $f0
+; MMR6-NEXT:    div.d $f0, $f0, $f12
+; MMR6-NEXT:    jrc $ra
   %r = fdiv arcp double 1.0, %x
   ret double %r
 }
@@ -491,6 +683,27 @@ define float @inv_afn(float %x) {
 ; R2-NEXT:    lwc1 $f0, %lo($CPI8_0)($1)
 ; R2-NEXT:    jr $ra
 ; R2-NEXT:    div.s $f0, $f0, $f12
+;
+; MIPS4-LABEL: inv_afn:
+; MIPS4:       # %bb.0:
+; MIPS4-NEXT:    lui $1, %hi($CPI8_0)
+; MIPS4-NEXT:    lwc1 $f0, %lo($CPI8_0)($1)
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    div.s $f0, $f0, $f12
+;
+; MMR2-LABEL: inv_afn:
+; MMR2:       # %bb.0:
+; MMR2-NEXT:    lui $1, %hi($CPI8_0)
+; MMR2-NEXT:    lwc1 $f0, %lo($CPI8_0)($1)
+; MMR2-NEXT:    jr $ra
+; MMR2-NEXT:    div.s $f0, $f0, $f12
+;
+; MMR6-LABEL: inv_afn:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    lui $1, %hi($CPI8_0)
+; MMR6-NEXT:    lwc1 $f0, %lo($CPI8_0)($1)
+; MMR6-NEXT:    div.s $f0, $f0, $f12
+; MMR6-NEXT:    jrc $ra
   %r = fdiv afn float 1.0, %x
   ret float %r
 }
@@ -560,6 +773,32 @@ define double @rsq_plain(double %x) {
 ; R2-NEXT:    sqrt.d $f2, $f12
 ; R2-NEXT:    jr $ra
 ; R2-NEXT:    div.d $f0, $f0, $f2
+;
+; MIPS4-LABEL: rsq_plain:
+; MIPS4:       # %bb.0:
+; MIPS4-NEXT:    sqrt.d $f0, $f12
+; MIPS4-NEXT:    lui $1, %hi($CPI9_0)
+; MIPS4-NEXT:    ldc1 $f2, %lo($CPI9_0)($1)
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    div.d $f0, $f2, $f0
+;
+; MMR2-LABEL: rsq_plain:
+; MMR2:       # %bb.0:
+; MMR2-NEXT:    lui $1, 16368
+; MMR2-NEXT:    mtc1 $zero, $f0
+; MMR2-NEXT:    mthc1 $1, $f0
+; MMR2-NEXT:    sqrt.d $f2, $f12
+; MMR2-NEXT:    jr $ra
+; MMR2-NEXT:    div.d $f0, $f0, $f2
+;
+; MMR6-LABEL: rsq_plain:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    lui $1, 16368
+; MMR6-NEXT:    mtc1 $zero, $f0
+; MMR6-NEXT:    mthc1 $1, $f0
+; MMR6-NEXT:    sqrt.d $f1, $f12
+; MMR6-NEXT:    div.d $f0, $f0, $f1
+; MMR6-NEXT:    jrc $ra
   %s = call double @llvm.sqrt.f64(double %x)
   %r = fdiv double 1.0, %s
   ret double %r
@@ -613,6 +852,30 @@ define float @rsq_arcp_afn(float %x) {
 ; R2-NEXT:    lwc1 $f1, %lo($CPI10_0)($1)
 ; R2-NEXT:    jr $ra
 ; R2-NEXT:    div.s $f0, $f1, $f0
+;
+; MIPS4-LABEL: rsq_arcp_afn:
+; MIPS4:       # %bb.0:
+; MIPS4-NEXT:    sqrt.s $f0, $f12
+; MIPS4-NEXT:    lui $1, %hi($CPI10_0)
+; MIPS4-NEXT:    lwc1 $f2, %lo($CPI10_0)($1)
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    div.s $f0, $f2, $f0
+;
+; MMR2-LABEL: rsq_arcp_afn:
+; MMR2:       # %bb.0:
+; MMR2-NEXT:    sqrt.s $f0, $f12
+; MMR2-NEXT:    lui $1, %hi($CPI10_0)
+; MMR2-NEXT:    lwc1 $f1, %lo($CPI10_0)($1)
+; MMR2-NEXT:    jr $ra
+; MMR2-NEXT:    div.s $f0, $f1, $f0
+;
+; MMR6-LABEL: rsq_arcp_afn:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    sqrt.s $f0, $f12
+; MMR6-NEXT:    lui $1, %hi($CPI10_0)
+; MMR6-NEXT:    lwc1 $f1, %lo($CPI10_0)($1)
+; MMR6-NEXT:    div.s $f0, $f1, $f0
+; MMR6-NEXT:    jrc $ra
   %s = call afn float @llvm.sqrt.f32(float %x)
   %r = fdiv arcp float 1.0, %s
   ret float %r
@@ -630,14 +893,8 @@ define float @rsq_fast_div(float %x) {
 ; 64-LABEL: rsq_fast_div:
 ; 64:       # %bb.0:
 ; 64-NEXT:    sqrt.s $f0, $f12
-; 64-NEXT:    lui $1, %highest(.LCPI11_0)
-; 64-NEXT:    daddiu $1, $1, %higher(.LCPI11_0)
-; 64-NEXT:    dsll $1, $1, 16
-; 64-NEXT:    daddiu $1, $1, %hi(.LCPI11_0)
-; 64-NEXT:    dsll $1, $1, 16
-; 64-NEXT:    lwc1 $f1, %lo(.LCPI11_0)($1)
 ; 64-NEXT:    jr $ra
-; 64-NEXT:    div.s $f0, $f1, $f0
+; 64-NEXT:    recip.s $f0, $f0
 ;
 ; R6-LABEL: rsq_fast_div:
 ; R6:       # %bb.0:
@@ -648,10 +905,26 @@ define float @rsq_fast_div(float %x) {
 ; R2-LABEL: rsq_fast_div:
 ; R2:       # %bb.0:
 ; R2-NEXT:    sqrt.s $f0, $f12
-; R2-NEXT:    lui $1, %hi($CPI11_0)
-; R2-NEXT:    lwc1 $f1, %lo($CPI11_0)($1)
 ; R2-NEXT:    jr $ra
-; R2-NEXT:    div.s $f0, $f1, $f0
+; R2-NEXT:    recip.s $f0, $f0
+;
+; MIPS4-LABEL: rsq_fast_div:
+; MIPS4:       # %bb.0:
+; MIPS4-NEXT:    sqrt.s $f0, $f12
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    recip.s $f0, $f0
+;
+; MMR2-LABEL: rsq_fast_div:
+; MMR2:       # %bb.0:
+; MMR2-NEXT:    sqrt.s $f0, $f12
+; MMR2-NEXT:    jr $ra
+; MMR2-NEXT:    recip.s $f0, $f0
+;
+; MMR6-LABEL: rsq_fast_div:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    sqrt.s $f0, $f12
+; MMR6-NEXT:    recip.s $f0, $f0
+; MMR6-NEXT:    jrc $ra
   %s = call float @llvm.sqrt.f32(float %x)
   %r = fdiv fast float 1.0, %s
   ret float %r
@@ -671,14 +944,8 @@ define double @rsq_shared(double %x, ptr %p) {
 ; 64:       # %bb.0:
 ; 64-NEXT:    sqrt.d $f0, $f12
 ; 64-NEXT:    sdc1 $f0, 0($5)
-; 64-NEXT:    lui $1, %highest(.LCPI12_0)
-; 64-NEXT:    daddiu $1, $1, %higher(.LCPI12_0)
-; 64-NEXT:    dsll $1, $1, 16
-; 64-NEXT:    daddiu $1, $1, %hi(.LCPI12_0)
-; 64-NEXT:    dsll $1, $1, 16
-; 64-NEXT:    ldc1 $f1, %lo(.LCPI12_0)($1)
 ; 64-NEXT:    jr $ra
-; 64-NEXT:    div.d $f0, $f1, $f0
+; 64-NEXT:    recip.d $f0, $f0
 ;
 ; R6-O32-LABEL: rsq_shared:
 ; R6-O32:       # %bb.0:
@@ -698,11 +965,31 @@ define double @rsq_shared(double %x, ptr %p) {
 ; R2:       # %bb.0:
 ; R2-NEXT:    sqrt.d $f0, $f12
 ; R2-NEXT:    sdc1 $f0, 0($6)
-; R2-NEXT:    lui $1, 16368
-; R2-NEXT:    mtc1 $zero, $f2
-; R2-NEXT:    mthc1 $1, $f2
 ; R2-NEXT:    jr $ra
-; R2-NEXT:    div.d $f0, $f2, $f0
+; R2-NEXT:    recip.d $f0, $f0
+;
+; MIPS4-LABEL: rsq_shared:
+; MIPS4:       # %bb.0:
+; MIPS4-NEXT:    sqrt.d $f0, $f12
+; MIPS4-NEXT:    sdc1 $f0, 0($6)
+; MIPS4-NEXT:    lui $1, %hi($CPI12_0)
+; MIPS4-NEXT:    ldc1 $f2, %lo($CPI12_0)($1)
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    div.d $f0, $f2, $f0
+;
+; MMR2-LABEL: rsq_shared:
+; MMR2:       # %bb.0:
+; MMR2-NEXT:    sqrt.d $f0, $f12
+; MMR2-NEXT:    sdc1 $f0, 0($6)
+; MMR2-NEXT:    jr $ra
+; MMR2-NEXT:    recip.d $f0, $f0
+;
+; MMR6-LABEL: rsq_shared:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    sqrt.d $f0, $f12
+; MMR6-NEXT:    sdc1 $f0, 0($6)
+; MMR6-NEXT:    recip.d $f0, $f0
+; MMR6-NEXT:    jrc $ra
   %s = call fast double @llvm.sqrt.f64(double %x)
   store double %s, ptr %p
   %r = fdiv fast double 1.0, %s
@@ -752,6 +1039,27 @@ define float @other_numerator(float %x) {
 ; R2-NEXT:    lwc1 $f0, %lo($CPI13_0)($1)
 ; R2-NEXT:    jr $ra
 ; R2-NEXT:    div.s $f0, $f0, $f12
+;
+; MIPS4-LABEL: other_numerator:
+; MIPS4:       # %bb.0:
+; MIPS4-NEXT:    lui $1, %hi($CPI13_0)
+; MIPS4-NEXT:    lwc1 $f0, %lo($CPI13_0)($1)
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    div.s $f0, $f0, $f12
+;
+; MMR2-LABEL: other_numerator:
+; MMR2:       # %bb.0:
+; MMR2-NEXT:    lui $1, %hi($CPI13_0)
+; MMR2-NEXT:    lwc1 $f0, %lo($CPI13_0)($1)
+; MMR2-NEXT:    jr $ra
+; MMR2-NEXT:    div.s $f0, $f0, $f12
+;
+; MMR6-LABEL: other_numerator:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    lui $1, %hi($CPI13_0)
+; MMR6-NEXT:    lwc1 $f0, %lo($CPI13_0)($1)
+; MMR6-NEXT:    div.s $f0, $f0, $f12
+; MMR6-NEXT:    jrc $ra
   %r = fdiv fast float 2.0, %x
   ret float %r
 }
@@ -792,6 +1100,29 @@ define double @inv_strict(double %x) strictfp {
 ; R2-NEXT:    mthc1 $1, $f0
 ; R2-NEXT:    jr $ra
 ; R2-NEXT:    div.d $f0, $f0, $f12
+;
+; MIPS4-LABEL: inv_strict:
+; MIPS4:       # %bb.0:
+; MIPS4-NEXT:    lui $1, %hi($CPI14_0)
+; MIPS4-NEXT:    ldc1 $f0, %lo($CPI14_0)($1)
+; MIPS4-NEXT:    jr $ra
+; MIPS4-NEXT:    div.d $f0, $f0, $f12
+;
+; MMR2-LABEL: inv_strict:
+; MMR2:       # %bb.0:
+; MMR2-NEXT:    lui $1, 16368
+; MMR2-NEXT:    mtc1 $zero, $f0
+; MMR2-NEXT:    mthc1 $1, $f0
+; MMR2-NEXT:    jr $ra
+; MMR2-NEXT:    div.d $f0, $f0, $f12
+;
+; MMR6-LABEL: inv_strict:
+; MMR6:       # %bb.0:
+; MMR6-NEXT:    lui $1, 16368
+; MMR6-NEXT:    mtc1 $zero, $f0
+; MMR6-NEXT:    mthc1 $1, $f0
+; MMR6-NEXT:    div.d $f0, $f0, $f12
+; MMR6-NEXT:    jrc $ra
   %r = call double @llvm.experimental.constrained.fdiv.f64(
       double 1.0, double %x, metadata !"round.dynamic", metadata !"fpexcept.strict")
   ret double %r
