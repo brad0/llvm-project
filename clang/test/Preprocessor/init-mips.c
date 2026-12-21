@@ -1721,6 +1721,21 @@
 // MIPS-ARCH-R6000:#define __mips 2
 // MIPS-ARCH-R6000-NOT:#define __mips_isa_rev {{.*}}
 
+// The Allegrex is MIPS II, and its FPU only has single precision.
+//
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mipsel-none-none \
+// RUN:            -target-cpu allegrex < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-ALLEGREX %s
+//
+// MIPS-ARCH-ALLEGREX:#define _MIPS_ARCH "allegrex"
+// MIPS-ARCH-ALLEGREX:#define _MIPS_ARCH_ALLEGREX 1
+// MIPS-ARCH-ALLEGREX:#define _MIPS_ISA _MIPS_ISA_MIPS2
+// MIPS-ARCH-ALLEGREX:#define __CLANG_ATOMIC_INT_LOCK_FREE 2
+// MIPS-ARCH-ALLEGREX:#define __GCC_HAVE_SYNC_COMPARE_AND_SWAP_4 1
+// MIPS-ARCH-ALLEGREX:#define __mips 2
+// MIPS-ARCH-ALLEGREX-NOT:#define __mips_isa_rev {{.*}}
+// MIPS-ARCH-ALLEGREX:#define __mips_single_float 1
+
 // RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips64-none-none \
 // RUN:            -target-cpu mips3 < /dev/null \
 // RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-3 %s

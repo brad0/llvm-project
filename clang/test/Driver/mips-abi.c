@@ -100,6 +100,14 @@
 // MIPS-ARCH-R6000: "-target-feature" "+fpxx"
 // MIPS-ARCH-R6000: "-target-abi" "o32"
 //
+// The Allegrex FPU only has single precision, so there is no FPXX.
+// RUN: %clang --target=mipsel-linux-gnu -### -c %s \
+// RUN:        -march=allegrex 2>&1 \
+// RUN:   | FileCheck -check-prefix=MIPS-ARCH-ALLEGREX %s
+// MIPS-ARCH-ALLEGREX: "-target-cpu" "allegrex"
+// MIPS-ARCH-ALLEGREX-NOT: "+fpxx"
+// MIPS-ARCH-ALLEGREX: "-target-abi" "o32"
+//
 // RUN: %clang --target=mips-linux-gnu -### -c %s \
 // RUN:        -march=mips3 2>&1 \
 // RUN:   | FileCheck -check-prefix=MIPS-ARCH-3 %s

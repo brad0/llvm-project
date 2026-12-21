@@ -29,6 +29,7 @@
 // CHECK-SAME: {{^}}, r2000
 // CHECK-SAME: {{^}}, r3000
 // CHECK-SAME: {{^}}, r6000
+// CHECK-SAME: {{^}}, allegrex
 // CHECK-SAME: {{^}}, r4000
 // CHECK-SAME: {{^}}, r4400
 // CHECK-SAME: {{^}}, r4600

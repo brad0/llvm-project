@@ -36,25 +36,25 @@ static constexpr auto BuiltinInfos = Builtin::MakeInfos<NumBuiltins>({
 });
 
 static constexpr llvm::StringLiteral ValidCPUNames[] = {
-    {"mips1"},      {"mips2"},      {"mips3"},      {"mips4"},    {"mips5"},
-    {"mips32"},     {"mips32r2"},   {"mips32r3"},   {"mips32r5"}, {"mips32r6"},
-    {"mips64"},     {"mips64r2"},   {"mips64r3"},   {"mips64r5"}, {"mips64r6"},
-    {"octeon"},     {"octeon+"},    {"p5600"},      {"r5900"},    {"i6400"},
-    {"i6500"},      {"r2000"},      {"r3000"},      {"r6000"},    {"r4000"},
-    {"r4400"},      {"r4600"},      {"orion"},      {"r4700"},    {"vr4300"},
-    {"loongson2e"}, {"loongson2f"}, {"r8000"},      {"r10000"},   {"r12000"},
-    {"r14000"},     {"r16000"},     {"vr5000"},     {"rm7000"},   {"24kf2_1"},
-    {"24kf"},       {"24kf1_1"},    {"24kfx"},      {"24kx"},     {"24kef2_1"},
-    {"24kef"},      {"24kef1_1"},   {"24kefx"},     {"24kex"},    {"34kf2_1"},
-    {"34kf"},       {"34kf1_1"},    {"34kfx"},      {"34kx"},     {"1004kf2_1"},
-    {"1004kf"},     {"1004kf1_1"},  {"interaptiv"}, {"74kf2_1"},  {"74kf"},
-    {"74kf1_1"},    {"74kfx"},      {"74kx"},       {"74kf3_2"},  {"5kf"},
-    {"20kc"},       {"sr71000"},    {"xlp"},        {"p6600"},    {"4kc"},
-    {"4km"},        {"4kp"},        {"4ksc"},       {"4kec"},     {"4kem"},
-    {"4kep"},       {"4ksd"},       {"m4k"},        {"24kc"},     {"34kn"},
-    {"m14k"},       {"m14kc"},      {"24kec"},      {"34kc"},     {"1004kc"},
-    {"74kc"},       {"m14ke"},      {"m14kec"},     {"m5100"},    {"m5101"},
-    {"5kc"}};
+    {"mips1"},     {"mips2"},      {"mips3"},      {"mips4"},      {"mips5"},
+    {"mips32"},    {"mips32r2"},   {"mips32r3"},   {"mips32r5"},   {"mips32r6"},
+    {"mips64"},    {"mips64r2"},   {"mips64r3"},   {"mips64r5"},   {"mips64r6"},
+    {"octeon"},    {"octeon+"},    {"p5600"},      {"r5900"},      {"i6400"},
+    {"i6500"},     {"r2000"},      {"r3000"},      {"r6000"},      {"allegrex"},
+    {"r4000"},     {"r4400"},      {"r4600"},      {"orion"},      {"r4700"},
+    {"vr4300"},    {"loongson2e"}, {"loongson2f"}, {"r8000"},      {"r10000"},
+    {"r12000"},    {"r14000"},     {"r16000"},     {"vr5000"},     {"rm7000"},
+    {"24kf2_1"},   {"24kf"},       {"24kf1_1"},    {"24kfx"},      {"24kx"},
+    {"24kef2_1"},  {"24kef"},      {"24kef1_1"},   {"24kefx"},     {"24kex"},
+    {"34kf2_1"},   {"34kf"},       {"34kf1_1"},    {"34kfx"},      {"34kx"},
+    {"1004kf2_1"}, {"1004kf"},     {"1004kf1_1"},  {"interaptiv"}, {"74kf2_1"},
+    {"74kf"},      {"74kf1_1"},    {"74kfx"},      {"74kx"},       {"74kf3_2"},
+    {"5kf"},       {"20kc"},       {"sr71000"},    {"xlp"},        {"p6600"},
+    {"4kc"},       {"4km"},        {"4kp"},        {"4ksc"},       {"4kec"},
+    {"4kem"},      {"4kep"},       {"4ksd"},       {"m4k"},        {"24kc"},
+    {"34kn"},      {"m14k"},       {"m14kc"},      {"24kec"},      {"34kc"},
+    {"1004kc"},    {"74kc"},       {"m14ke"},      {"m14kec"},     {"m5100"},
+    {"m5101"},     {"5kc"}};
 
 bool MipsTargetInfo::isValidCPUName(StringRef Name) const {
   return llvm::is_contained(ValidCPUNames, Name);
@@ -106,8 +106,8 @@ void MipsTargetInfo::setASEsForCPU(StringRef CPU,
 }
 
 // Clang does not expand the features implied by a CPU feature, so p5600,
-// i6400, i6500, r5900 and the Loongson 2 CPUs are listed with the ISA they
-// imply.
+// i6400, i6500, r5900, allegrex and the Loongson 2 CPUs are listed with the
+// ISA they imply.
 void MipsTargetInfo::setISAFromFeatures(
     const std::vector<std::string> &Features) {
   ISALevel = ISARev = 0;
@@ -115,7 +115,7 @@ void MipsTargetInfo::setISAFromFeatures(
     auto [Level, Rev] =
         llvm::StringSwitch<std::pair<unsigned, unsigned>>(Feature)
             .Case("+mips1", {1, 0})
-            .Case("+mips2", {2, 0})
+            .Cases({"+mips2", "+allegrex"}, {2, 0})
             .Cases({"+mips3", "+r5900", "+loongson2e", "+loongson2f"}, {3, 0})
             .Case("+mips4", {4, 0})
             .Case("+mips5", {5, 0})

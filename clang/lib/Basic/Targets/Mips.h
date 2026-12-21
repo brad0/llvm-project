@@ -187,6 +187,9 @@ public:
     // MIPS I and the R5900 have no ll and sc.
     if (getISAForCPU(CPU) != "mips1" && CPU != "r5900")
       Features["llsc"] = true;
+    // The Allegrex FPU only has single precision.
+    if (CPU == "allegrex")
+      Features["single-float"] = true;
     return TargetInfo::initFeatureMap(Features, Diags, CPU, FeaturesVec);
   }
 
@@ -333,6 +336,7 @@ public:
     bool StrictAlign = false;
     bool FpGiven = false;
     bool IsR5900 = false;
+    bool IsAllegrex = false;
     bool UseLLSC = false;
 
     for (const auto &Feature : Features) {
@@ -375,6 +379,8 @@ public:
         IsNoABICalls = true;
       else if (Feature == "+r5900")
         IsR5900 = true;
+      else if (Feature == "+allegrex")
+        IsAllegrex = true;
       else if (Feature == "+llsc")
         UseLLSC = true;
       else if (Feature == "+nooddspreg") {
@@ -397,11 +403,11 @@ public:
     }
 
     // Before MIPS32, single-precision arithmetic can't use the odd FPRs when
-    // the FPRs are 32 bits wide. The R5900 has 32 single-precision FPRs. Like
-    // GCC, -modd-spreg still allows them. Pass nooddspreg on so that the
-    // backend agrees.
+    // the FPRs are 32 bits wide. The R5900 and the Allegrex have 32
+    // single-precision FPRs. Like GCC, -modd-spreg still allows them. Pass
+    // nooddspreg on so that the backend agrees.
     if (ABI == "o32" && ISALevel < 32 && FPMode != FP64 && !IsR5900 &&
-        !OddSpregGiven && !NoOddSpreg) {
+        !IsAllegrex && !OddSpregGiven && !NoOddSpreg) {
       NoOddSpreg = true;
       Features.push_back("+nooddspreg");
     }
