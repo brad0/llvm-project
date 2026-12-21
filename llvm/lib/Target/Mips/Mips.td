@@ -85,8 +85,6 @@ def FeatureNoOddSPReg  : SubtargetFeature<"nooddspreg", "UseOddSPReg", "false",
                               "Disable odd numbered single-precision "
                               "registers, except in loads, stores and "
                               "GPR moves with 32-bit FPRs">;
-def FeatureVFPU        : SubtargetFeature<"vfpu", "HasVFPU",
-                                "true", "Enable vector FPU instructions">;
 def FeatureMips1       : SubtargetFeature<"mips1", "MipsArchVersion", "Mips1",
                                 "Mips I ISA Support">;
 def FeatureMips2       : SubtargetFeature<"mips2", "MipsArchVersion", "Mips2",
@@ -203,6 +201,11 @@ def FeatureR5900 : SubtargetFeature<"r5900", "IsR5900", "true",
                                     "R5900 (PS2 Emotion Engine) Support",
                                     [FeatureMips3, FeatureSingleFloat,
                                      FeatureFixR5900]>;
+
+// The Allegrex has no trap instructions, ldc2, sdc2 or COP3 instructions.
+def FeatureAllegrex : SubtargetFeature<"allegrex", "IsAllegrex", "true",
+                                       "Sony PSP Allegrex Support",
+                                       [FeatureMips2]>;
 
 def FeatureLoongson2E : SubtargetFeature<"loongson2e", "IsLoongson2E", "true",
                                          "Loongson 2E Support",
@@ -334,6 +337,7 @@ def : Proc<"r2000", [FeatureMips1]>;
 def : Proc<"r3000", [FeatureMips1]>;
 def : Proc<"mips2", [FeatureMips2, FeatureLLSC]>;
 def : Proc<"r6000", [FeatureMips2, FeatureLLSC]>;
+def : Proc<"allegrex", [FeatureAllegrex, FeatureSingleFloat, FeatureLLSC]>;
 def : Proc<"mips32", [FeatureMips32, FeatureLLSC]>;
 def : Proc<"4kc", [FeatureMips32, FeatureLLSC]>;
 def : Proc<"4km", [FeatureMips32, FeatureLLSC]>;
