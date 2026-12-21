@@ -263,6 +263,14 @@
 // RUN:   | FileCheck --check-prefix=CHECK-NANLEGACY %s
 // CHECK-NANLEGACY: "-target-feature" "-nan2008"
 //
+// -mnan=legacy and -mabs=legacy on the Allegrex
+// RUN: %clang --target=mipsel-linux-gnu -march=allegrex -### -c %s \
+// RUN:     -mnan=legacy -mabs=legacy 2>&1 \
+// RUN:   | FileCheck --check-prefix=CHECK-ALLEGREX-LEGACY %s
+// CHECK-ALLEGREX-LEGACY-NOT: warning:
+// CHECK-ALLEGREX-LEGACY: "-target-feature" "-nan2008"
+// CHECK-ALLEGREX-LEGACY: "-target-feature" "-abs2008"
+//
 // -mabs=2008 on pre R2
 // RUN: %clang --target=mips-linux-gnu -march=mips32 -### -c %s \
 // RUN:     -mabs=2008 2>&1 \

@@ -502,7 +502,7 @@ mips::IEEE754Standard mips::getIEEE754Standard(StringRef &CPU) {
   // for Release 2 so we should do the same.
   return (IEEE754Standard)llvm::StringSwitch<int>(getISAForCPU(CPU))
       .Case("mips1", Legacy)
-      .Case("mips2", Legacy)
+      .Cases({"mips2", "allegrex"}, Legacy)
       .Case("mips3", Legacy)
       .Case("mips4", Legacy)
       .Case("mips5", Legacy)
