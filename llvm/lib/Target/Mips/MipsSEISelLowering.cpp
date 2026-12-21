@@ -174,7 +174,7 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
 
     // RECIP.fmt and RSQRT.fmt are available from MIPS IV and MIPS32r2.
     if (Subtarget.hasMips4_32r2())
-      setTargetDAGCombine(ISD::FDIV);
+      setTargetDAGCombine({ISD::FDIV, ISD::FSQRT});
 
     if (Subtarget.hasMips32r6() && !Subtarget.inMicroMipsMode()) {
       // RINT uses the current rounding mode and may raise inexact.
@@ -1251,21 +1251,33 @@ MipsSETargetLowering::PerformDAGCombine(SDNode *N, DAGCombinerInfo &DCI) const {
          (!Subtarget.isFP64bit() && !Subtarget.hasMips32r2())))
       return SDValue();
 
-    // RECIP and RSQRT are approximations. Require fast on every operation
-    // replaced, since arcp alone only permits rewriting division.
-    auto IsFast = [](const SDNode *V) {
-      return (V->getFlags() & SDNodeFlags::FastMathFlags) ==
-             SDNodeFlags::FastMathFlags;
-    };
+    // RECIP and RSQRT are approximations, so the division needs arcp and afn,
+    // and a square root folded into RSQRT needs afn.
+    SDNodeFlags Flags = N->getFlags();
     auto *Num = dyn_cast<ConstantFPSDNode>(N->getOperand(0));
-    if (!Num || !Num->isExactlyValue(1.0) || !IsFast(N))
+    if (!Num || !Num->isExactlyValue(1.0) || !Flags.hasAllowReciprocal() ||
+        !Flags.hasApproximateFuncs())
       return SDValue();
 
     SDValue Den = N->getOperand(1);
     if (Den.getOpcode() == ISD::FSQRT && Den.hasOneUse() &&
-        IsFast(Den.getNode()))
+        Den->getFlags().hasApproximateFuncs())
       return DAG.getNode(MipsISD::RSQRT, SDLoc(N), VT, Den.getOperand(0));
-    return DAG.getNode(MipsISD::RECIP, SDLoc(N), VT, Den);
+    return DAG.getNode(MipsISD::RECIP, SDLoc(N), VT, Den, Flags);
+  }
+  case ISD::FSQRT: {
+    // sqrt(1.0 / x) -> rsqrt(x). Moving the reciprocal out of the square root
+    // needs reassoc and arcp on both, and the sqrt also needs afn.
+    SDValue Op = N->getOperand(0);
+    SDNodeFlags DivFlags = Op->getFlags();
+    SDNodeFlags SqrtFlags = N->getFlags();
+    if (Op.getOpcode() != MipsISD::RECIP || !Op.hasOneUse() ||
+        !DivFlags.hasAllowReassociation() || !DivFlags.hasAllowReciprocal() ||
+        !SqrtFlags.hasAllowReassociation() || !SqrtFlags.hasAllowReciprocal() ||
+        !SqrtFlags.hasApproximateFuncs())
+      return SDValue();
+    return DAG.getNode(MipsISD::RSQRT, SDLoc(N), N->getValueType(0),
+                       Op.getOperand(0));
   }
   case ISD::AND:
     Val = performANDCombine(N, DAG, DCI, Subtarget);
