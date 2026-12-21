@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "InputFiles.h"
+#include "OutputSections.h"
 #include "RelocScan.h"
 #include "Symbols.h"
 #include "SyntheticSections.h"
@@ -40,6 +41,7 @@ public:
                   int64_t a) const override;
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
+  void relocateAlloc(InputSection &sec, uint8_t *buf) const override;
   bool usesOnlyLowPageBits(RelType type) const override;
 
 private:
@@ -926,6 +928,36 @@ void MIPS::relocate(uint8_t *loc, const Relocation &rel, uint64_t val) const {
   default:
     llvm_unreachable("unknown relocation");
   }
+}
+
+// j, jal and jalx keep the upper bits of the address of the delay slot, so
+// the target must be in the same 256 MiB region, or 128 MiB region for a
+// microMIPS j or jal to microMIPS code.
+static void checkJumpRegion(Ctx &ctx, uint8_t *loc, const Relocation &rel,
+                            uint64_t p, uint64_t val) {
+  unsigned shift = rel.type == R_MICROMIPS_26_S1 && (val & 1) ? 27 : 28;
+  uint64_t mask = ctx.arg.is64 ? UINT64_MAX : UINT32_MAX;
+  uint64_t region = ((p + 4) & mask) >> shift;
+  if (((val & mask) >> shift) != region)
+    reportRangeError(ctx, loc, rel, Twine(val & mask & ~uint64_t(1)),
+                     region << shift, ((region + 1) << shift) - 1);
+}
+
+void MIPS::relocateAlloc(InputSection &sec, uint8_t *buf) const {
+  if (!ctx.arg.relocatable) {
+    uint64_t secAddr = sec.getOutputSection()->addr + sec.outSecOff;
+    const unsigned bits = ctx.arg.is64 ? 64 : 32;
+    for (const Relocation &rel : sec.relocs()) {
+      if (rel.type != R_MIPS_26 && rel.type != R_MICROMIPS_26_S1)
+        continue;
+      if (rel.sym && rel.sym->isUndefWeak())
+        continue;
+      uint64_t p = secAddr + rel.offset;
+      checkJumpRegion(ctx, buf + rel.offset, rel, p,
+                      SignExtend64(sec.getRelocTargetVA(ctx, rel, p), bits));
+    }
+  }
+  TargetInfo::relocateAlloc(sec, buf);
 }
 
 bool MIPS::usesOnlyLowPageBits(RelType type) const {

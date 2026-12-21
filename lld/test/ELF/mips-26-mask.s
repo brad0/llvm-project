@@ -8,9 +8,9 @@
 # CHECK:      Disassembly of section .text:
 # CHECK-EMPTY:
 # CHECK:      <__start>:
-# CHECK-NEXT:   [[ADDR:[0-9a-f]+]]:       jal     0x80[[ADDR]]
+# CHECK-NEXT:   [[ADDR:[0-9a-f]+]]:       jal     0x40[[ADDR]]
 
   .text
   .global __start
 __start:
-  jal __start+0x8000000
+  jal __start+0x4000000
