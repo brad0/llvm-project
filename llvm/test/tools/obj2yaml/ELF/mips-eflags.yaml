@@ -100,6 +100,14 @@ FileHeader:
 # RUN: obj2yaml %t-mach-ls2f | FileCheck %s -DMACH=EF_MIPS_MACH_LS2F --check-prefix=MACH
 # RUN: yaml2obj --docnum=23 %s -o %t-mach-ls3a
 # RUN: obj2yaml %t-mach-ls3a | FileCheck %s -DMACH=EF_MIPS_MACH_LS3A --check-prefix=MACH
+# RUN: yaml2obj --docnum=36 -DMACH=EF_MIPS_MACH_TX49 %s -o %t-mach-tx49
+# RUN: obj2yaml %t-mach-tx49 | FileCheck %s -DMACH=EF_MIPS_MACH_TX49 --check-prefix=MACH
+# RUN: yaml2obj --docnum=36 -DMACH=EF_MIPS_MACH_IAMR2 %s -o %t-mach-iamr2
+# RUN: obj2yaml %t-mach-iamr2 | FileCheck %s -DMACH=EF_MIPS_MACH_IAMR2 --check-prefix=MACH
+# RUN: yaml2obj --docnum=36 -DMACH=EF_MIPS_MACH_GS464E %s -o %t-mach-gs464e
+# RUN: obj2yaml %t-mach-gs464e | FileCheck %s -DMACH=EF_MIPS_MACH_GS464E --check-prefix=MACH
+# RUN: yaml2obj --docnum=36 -DMACH=EF_MIPS_MACH_GS264E %s -o %t-mach-gs264e
+# RUN: obj2yaml %t-mach-gs264e | FileCheck %s -DMACH=EF_MIPS_MACH_GS264E --check-prefix=MACH
 
 # MACH: Flags: [ [[MACH]], EF_MIPS_ARCH_1 ]
 
@@ -378,3 +386,12 @@ FileHeader:
   Type:    ET_REL
   Machine: EM_MIPS
   Flags:   [ EF_MIPS_ARCH_64R6 ]
+
+## For the EF_MIPS_MACH tests above.
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_MIPS
+  Flags:   [ [[MACH]] ]

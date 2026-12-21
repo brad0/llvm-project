@@ -1,0 +1,69 @@
+## Check that the TX49, interAptiv MR2, GS464E and GS264E e_flags values and
+## the TX49 and interAptiv MR2 ABI flags ISA extensions are printed.
+
+# RUN: yaml2obj %s -DFLAGS="EF_MIPS_ABI_O32, EF_MIPS_ARCH_3, EF_MIPS_MACH_TX49" \
+# RUN:   -DEXT=EXT_TX49 -o %t-tx49
+# RUN: llvm-readobj -h -A %t-tx49 | FileCheck %s --check-prefix=LLVM-TX49
+# RUN: llvm-readelf -h -A %t-tx49 | FileCheck %s --check-prefix=GNU-TX49
+
+# LLVM-TX49:      Flags [ (0x20861000)
+# LLVM-TX49-NEXT:   EF_MIPS_ABI_O32 (0x1000)
+# LLVM-TX49-NEXT:   EF_MIPS_ARCH_3 (0x20000000)
+# LLVM-TX49-NEXT:   EF_MIPS_MACH_TX49 (0x860000)
+# LLVM-TX49-NEXT: ]
+# LLVM-TX49:      ISA Extension: Toshiba TX49 (0x16)
+
+# GNU-TX49: Flags: 0x20861000, o32, tx49, mips3
+# GNU-TX49: ISA Extension: Toshiba TX49
+
+# RUN: yaml2obj %s -DFLAGS="EF_MIPS_ABI_O32, EF_MIPS_ARCH_32R2, EF_MIPS_MACH_IAMR2" \
+# RUN:   -DEXT=EXT_INTERAPTIV_MR2 -o %t-iamr2
+# RUN: llvm-readobj -h -A %t-iamr2 | FileCheck %s --check-prefix=LLVM-IAMR2
+# RUN: llvm-readelf -h -A %t-iamr2 | FileCheck %s --check-prefix=GNU-IAMR2
+
+# LLVM-IAMR2:      Flags [ (0x70931000)
+# LLVM-IAMR2-NEXT:   EF_MIPS_ABI_O32 (0x1000)
+# LLVM-IAMR2-NEXT:   EF_MIPS_ARCH_32R2 (0x70000000)
+# LLVM-IAMR2-NEXT:   EF_MIPS_MACH_IAMR2 (0x930000)
+# LLVM-IAMR2-NEXT: ]
+# LLVM-IAMR2:      ISA Extension: Imagination interAptiv MR2 (0x14)
+
+# GNU-IAMR2: Flags: 0x70931000, o32, interaptiv-mr2, mips32r2
+# GNU-IAMR2: ISA Extension: Imagination interAptiv MR2
+
+# RUN: yaml2obj %s -DCLASS=ELFCLASS64 -DFLAGS="EF_MIPS_ARCH_64R2, EF_MIPS_MACH_GS464E" \
+# RUN:   -o %t-gs464e
+# RUN: llvm-readobj -h %t-gs464e | FileCheck %s --check-prefix=LLVM-GS464E
+# RUN: llvm-readelf -h %t-gs464e | FileCheck %s --check-prefix=GNU-GS464E
+
+# LLVM-GS464E:      Flags [ (0x80A30000)
+# LLVM-GS464E-NEXT:   EF_MIPS_ARCH_64R2 (0x80000000)
+# LLVM-GS464E-NEXT:   EF_MIPS_MACH_GS464E (0xA30000)
+# LLVM-GS464E-NEXT: ]
+
+# GNU-GS464E: Flags: 0x80a30000, gs464e, mips64r2
+
+# RUN: yaml2obj %s -DCLASS=ELFCLASS64 -DFLAGS="EF_MIPS_ARCH_64R2, EF_MIPS_MACH_GS264E" \
+# RUN:   -o %t-gs264e
+# RUN: llvm-readobj -h %t-gs264e | FileCheck %s --check-prefix=LLVM-GS264E
+# RUN: llvm-readelf -h %t-gs264e | FileCheck %s --check-prefix=GNU-GS264E
+
+# LLVM-GS264E:      Flags [ (0x80A40000)
+# LLVM-GS264E-NEXT:   EF_MIPS_ARCH_64R2 (0x80000000)
+# LLVM-GS264E-NEXT:   EF_MIPS_MACH_GS264E (0xA40000)
+# LLVM-GS264E-NEXT: ]
+
+# GNU-GS264E: Flags: 0x80a40000, gs264e, mips64r2
+
+--- !ELF
+FileHeader:
+  Class:   [[CLASS=ELFCLASS32]]
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_MIPS
+  Flags:   [ [[FLAGS]] ]
+Sections:
+  - Name:         .MIPS.abiflags
+    Type:         SHT_MIPS_ABIFLAGS
+    ISA:          MIPS32
+    ISAExtension: [[EXT=EXT_NONE]]

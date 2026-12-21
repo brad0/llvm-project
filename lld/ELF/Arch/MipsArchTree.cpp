@@ -125,6 +125,11 @@ static uint32_t getPicFlags(Ctx &ctx, ArrayRef<FileFlags> files) {
 
 static ArchTreeEdge archTree[] = {
     // MIPS32R6 and MIPS64R6 are not compatible with other extensions
+    // Loongson extensions.
+    {EF_MIPS_ARCH_64R2 | EF_MIPS_MACH_GS264E,
+     EF_MIPS_ARCH_64R2 | EF_MIPS_MACH_GS464E},
+    {EF_MIPS_ARCH_64R2 | EF_MIPS_MACH_GS464E,
+     EF_MIPS_ARCH_64R2 | EF_MIPS_MACH_LS3A},
     // MIPS64R2 extensions.
     {EF_MIPS_ARCH_64R2 | EF_MIPS_MACH_OCTEON3, EF_MIPS_ARCH_64R2},
     {EF_MIPS_ARCH_64R2 | EF_MIPS_MACH_OCTEON2, EF_MIPS_ARCH_64R2},
@@ -152,7 +157,10 @@ static ArchTreeEdge archTree[] = {
     {EF_MIPS_ARCH_3 | EF_MIPS_MACH_5900, EF_MIPS_ARCH_3},
     {EF_MIPS_ARCH_3 | EF_MIPS_MACH_LS2E, EF_MIPS_ARCH_3},
     {EF_MIPS_ARCH_3 | EF_MIPS_MACH_LS2F, EF_MIPS_ARCH_3},
+    {EF_MIPS_ARCH_3 | EF_MIPS_MACH_TX49, EF_MIPS_ARCH_3},
     {EF_MIPS_ARCH_4, EF_MIPS_ARCH_3},
+    // MIPS32R2 extensions.
+    {EF_MIPS_ARCH_32R2 | EF_MIPS_MACH_IAMR2, EF_MIPS_ARCH_32R2},
     // MIPS32 extensions.
     {EF_MIPS_ARCH_32R2, EF_MIPS_ARCH_32},
     // MIPS II extensions.
@@ -192,6 +200,8 @@ static StringRef getMachName(uint32_t flags) {
     return "r4100";
   case EF_MIPS_MACH_4650:
     return "r4650";
+  case EF_MIPS_MACH_TX49:
+    return "tx49";
   case EF_MIPS_MACH_4120:
     return "r4120";
   case EF_MIPS_MACH_4111:
@@ -200,6 +210,8 @@ static StringRef getMachName(uint32_t flags) {
     return "vr5400";
   case EF_MIPS_MACH_5900:
     return "vr5900";
+  case EF_MIPS_MACH_IAMR2:
+    return "interaptiv-mr2";
   case EF_MIPS_MACH_5500:
     return "vr5500";
   case EF_MIPS_MACH_9000:
@@ -210,6 +222,10 @@ static StringRef getMachName(uint32_t flags) {
     return "loongson2f";
   case EF_MIPS_MACH_LS3A:
     return "loongson3a";
+  case EF_MIPS_MACH_GS464E:
+    return "gs464e";
+  case EF_MIPS_MACH_GS264E:
+    return "gs264e";
   case EF_MIPS_MACH_OCTEON:
     return "octeon";
   case EF_MIPS_MACH_OCTEON2:

@@ -1482,6 +1482,7 @@ constexpr EnumStringDef<unsigned, 2> ElfHeaderMipsFlagsDefs[] = {
     ENUM_ENT(EF_MIPS_MACH_4010, "4010"),
     ENUM_ENT(EF_MIPS_MACH_4100, "4100"),
     ENUM_ENT(EF_MIPS_MACH_4650, "4650"),
+    ENUM_ENT(EF_MIPS_MACH_TX49, "tx49"),
     ENUM_ENT(EF_MIPS_MACH_4120, "4120"),
     ENUM_ENT(EF_MIPS_MACH_4111, "4111"),
     ENUM_ENT(EF_MIPS_MACH_SB1, "sb1"),
@@ -1491,11 +1492,14 @@ constexpr EnumStringDef<unsigned, 2> ElfHeaderMipsFlagsDefs[] = {
     ENUM_ENT(EF_MIPS_MACH_OCTEON3, "octeon3"),
     ENUM_ENT(EF_MIPS_MACH_5400, "5400"),
     ENUM_ENT(EF_MIPS_MACH_5900, "5900"),
+    ENUM_ENT(EF_MIPS_MACH_IAMR2, "interaptiv-mr2"),
     ENUM_ENT(EF_MIPS_MACH_5500, "5500"),
     ENUM_ENT(EF_MIPS_MACH_9000, "9000"),
     ENUM_ENT(EF_MIPS_MACH_LS2E, "loongson-2e"),
     ENUM_ENT(EF_MIPS_MACH_LS2F, "loongson-2f"),
     ENUM_ENT(EF_MIPS_MACH_LS3A, "loongson-3a"),
+    ENUM_ENT(EF_MIPS_MACH_GS464E, "gs464e"),
+    ENUM_ENT(EF_MIPS_MACH_GS264E, "gs264e"),
     ENUM_ENT(EF_MIPS_MICROMIPS, "micromips"),
     ENUM_ENT(EF_MIPS_ARCH_ASE_M16, "mips16"),
     ENUM_ENT(EF_MIPS_ARCH_ASE_MDMX, "mdmx"),
@@ -3210,6 +3214,7 @@ constexpr EnumStringDef<unsigned> ElfMipsISAExtTypeDefs[] = {
   {{"Cavium Networks Octeon2"}, Mips::AFL_EXT_OCTEON2},
   {{"Cavium Networks OcteonP"}, Mips::AFL_EXT_OCTEONP},
   {{"Cavium Networks Octeon3"}, Mips::AFL_EXT_OCTEON3},
+  {{"Imagination interAptiv MR2"}, Mips::AFL_EXT_INTERAPTIV_MR2},
   {{"LSI R4010"},               Mips::AFL_EXT_4010},
   {{"Loongson 2E"},             Mips::AFL_EXT_LOONGSON_2E},
   {{"Loongson 2F"},             Mips::AFL_EXT_LOONGSON_2F},
@@ -3224,6 +3229,7 @@ constexpr EnumStringDef<unsigned> ElfMipsISAExtTypeDefs[] = {
   {{"RMI Xlr"},                 Mips::AFL_EXT_XLR},
   {{"Toshiba R3900"},           Mips::AFL_EXT_3900},
   {{"Toshiba R5900"},           Mips::AFL_EXT_5900},
+  {{"Toshiba TX49"},            Mips::AFL_EXT_TX49},
 };
 // clang-format on
 constexpr auto ElfMipsISAExtType = BUILD_ENUM_STRINGS(ElfMipsISAExtTypeDefs);

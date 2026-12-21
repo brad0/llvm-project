@@ -1,0 +1,67 @@
+# REQUIRES: mips
+## Check linking of TX49, interAptiv MR2, GS464E and GS264E objects.
+
+# RUN: yaml2obj -DFLAGS="EF_MIPS_ABI_O32, EF_MIPS_ARCH_3, EF_MIPS_MACH_TX49" %s -o %t-tx49.o
+# RUN: yaml2obj -DFLAGS="EF_MIPS_ABI_O32, EF_MIPS_ARCH_3" %s -o %t-mips3.o
+# RUN: yaml2obj -DFLAGS="EF_MIPS_ABI_O32, EF_MIPS_ARCH_3, EF_MIPS_MACH_4100" %s -o %t-4100.o
+# RUN: yaml2obj -DFLAGS="EF_MIPS_ABI_O32, EF_MIPS_ARCH_32R2, EF_MIPS_MACH_IAMR2" %s -o %t-iamr2.o
+# RUN: yaml2obj -DFLAGS="EF_MIPS_ABI_O32, EF_MIPS_ARCH_32" %s -o %t-mips32.o
+# RUN: yaml2obj -DCLASS=ELFCLASS64 -DFLAGS="EF_MIPS_ARCH_64R2, EF_MIPS_MACH_GS264E" %s -o %t-gs264e.o
+# RUN: yaml2obj -DCLASS=ELFCLASS64 -DFLAGS="EF_MIPS_ARCH_64R2, EF_MIPS_MACH_GS464E" %s -o %t-gs464e.o
+# RUN: yaml2obj -DCLASS=ELFCLASS64 -DFLAGS="EF_MIPS_ARCH_64R2, EF_MIPS_MACH_LS3A" %s -o %t-ls3a.o
+# RUN: yaml2obj -DCLASS=ELFCLASS64 -DFLAGS="EF_MIPS_ARCH_64R2" %s -o %t-mips64r2.o
+# RUN: yaml2obj -DCLASS=ELFCLASS64 -DFLAGS="EF_MIPS_ARCH_64R2, EF_MIPS_MACH_OCTEON" %s -o %t-octeon.o
+
+# RUN: ld.lld -r %t-mips3.o %t-tx49.o -o %t1.o
+# RUN: llvm-readobj -h %t1.o | FileCheck %s --check-prefix=TX49
+
+# TX49:      Flags [
+# TX49-NEXT:   EF_MIPS_ABI_O32
+# TX49-NEXT:   EF_MIPS_ARCH_3
+# TX49-NEXT:   EF_MIPS_MACH_TX49
+# TX49-NEXT: ]
+
+# RUN: ld.lld -r %t-mips32.o %t-iamr2.o -o %t2.o
+# RUN: llvm-readobj -h %t2.o | FileCheck %s --check-prefix=IAMR2
+
+# IAMR2:      Flags [
+# IAMR2-NEXT:   EF_MIPS_ABI_O32
+# IAMR2-NEXT:   EF_MIPS_ARCH_32R2
+# IAMR2-NEXT:   EF_MIPS_MACH_IAMR2
+# IAMR2-NEXT: ]
+
+# RUN: ld.lld -r %t-mips64r2.o %t-ls3a.o %t-gs464e.o -o %t3.o
+# RUN: llvm-readobj -h %t3.o | FileCheck %s --check-prefix=GS464E
+# RUN: ld.lld -r %t-mips64r2.o %t-ls3a.o %t-gs464e.o %t-gs264e.o -o %t4.o
+# RUN: llvm-readobj -h %t4.o | FileCheck %s --check-prefix=GS264E
+
+# GS464E:      Flags [
+# GS464E-NEXT:   EF_MIPS_ARCH_64R2
+# GS464E-NEXT:   EF_MIPS_MACH_GS464E
+# GS464E-NEXT: ]
+
+# GS264E:      Flags [
+# GS264E-NEXT:   EF_MIPS_ARCH_64R2
+# GS264E-NEXT:   EF_MIPS_MACH_GS264E
+# GS264E-NEXT: ]
+
+# RUN: not ld.lld -r %t-tx49.o %t-4100.o -o /dev/null 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-TX49
+# RUN: not ld.lld -r %t-gs264e.o %t-octeon.o -o /dev/null 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=ERR-GS264E
+
+# ERR-TX49:      error: incompatible target ISA:
+# ERR-TX49-NEXT: >>> {{.+}}tx49.o: mips3 (tx49)
+# ERR-TX49-NEXT: >>> {{.+}}4100.o: mips3 (r4100)
+
+# ERR-GS264E:      error: incompatible target ISA:
+# ERR-GS264E-NEXT: >>> {{.+}}gs264e.o: mips64r2 (gs264e)
+# ERR-GS264E-NEXT: >>> {{.+}}octeon.o: mips64r2 (octeon)
+
+--- !ELF
+FileHeader:
+  Class:   [[CLASS=ELFCLASS32]]
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_MIPS
+  Flags:   [ [[FLAGS]] ]

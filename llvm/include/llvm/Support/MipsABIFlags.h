@@ -48,26 +48,28 @@ enum AFL_ASE {
 
 // Values for the isa_ext word of an ABI flags structure.
 enum AFL_EXT {
-  AFL_EXT_NONE = 0,         // None
-  AFL_EXT_XLR = 1,          // RMI Xlr instruction
-  AFL_EXT_OCTEON2 = 2,      // Cavium Networks Octeon2
-  AFL_EXT_OCTEONP = 3,      // Cavium Networks OcteonP
-  AFL_EXT_LOONGSON_3A = 4,  // Loongson 3A
-  AFL_EXT_OCTEON = 5,       // Cavium Networks Octeon
-  AFL_EXT_5900 = 6,         // MIPS R5900 instruction
-  AFL_EXT_4650 = 7,         // MIPS R4650 instruction
-  AFL_EXT_4010 = 8,         // LSI R4010 instruction
-  AFL_EXT_4100 = 9,         // NEC VR4100 instruction
-  AFL_EXT_3900 = 10,        // Toshiba R3900 instruction
-  AFL_EXT_10000 = 11,       // MIPS R10000 instruction
-  AFL_EXT_SB1 = 12,         // Broadcom SB-1 instruction
-  AFL_EXT_4111 = 13,        // NEC VR4111/VR4181 instruction
-  AFL_EXT_4120 = 14,        // NEC VR4120 instruction
-  AFL_EXT_5400 = 15,        // NEC VR5400 instruction
-  AFL_EXT_5500 = 16,        // NEC VR5500 instruction
-  AFL_EXT_LOONGSON_2E = 17, // ST Microelectronics Loongson 2E
-  AFL_EXT_LOONGSON_2F = 18, // ST Microelectronics Loongson 2F
-  AFL_EXT_OCTEON3 = 19      // Cavium Networks Octeon3
+  AFL_EXT_NONE = 0,            // None
+  AFL_EXT_XLR = 1,             // RMI Xlr instruction
+  AFL_EXT_OCTEON2 = 2,         // Cavium Networks Octeon2
+  AFL_EXT_OCTEONP = 3,         // Cavium Networks OcteonP
+  AFL_EXT_LOONGSON_3A = 4,     // Loongson 3A
+  AFL_EXT_OCTEON = 5,          // Cavium Networks Octeon
+  AFL_EXT_5900 = 6,            // MIPS R5900 instruction
+  AFL_EXT_4650 = 7,            // MIPS R4650 instruction
+  AFL_EXT_4010 = 8,            // LSI R4010 instruction
+  AFL_EXT_4100 = 9,            // NEC VR4100 instruction
+  AFL_EXT_3900 = 10,           // Toshiba R3900 instruction
+  AFL_EXT_10000 = 11,          // MIPS R10000 instruction
+  AFL_EXT_SB1 = 12,            // Broadcom SB-1 instruction
+  AFL_EXT_4111 = 13,           // NEC VR4111/VR4181 instruction
+  AFL_EXT_4120 = 14,           // NEC VR4120 instruction
+  AFL_EXT_5400 = 15,           // NEC VR5400 instruction
+  AFL_EXT_5500 = 16,           // NEC VR5500 instruction
+  AFL_EXT_LOONGSON_2E = 17,    // ST Microelectronics Loongson 2E
+  AFL_EXT_LOONGSON_2F = 18,    // ST Microelectronics Loongson 2F
+  AFL_EXT_OCTEON3 = 19,        // Cavium Networks Octeon3
+  AFL_EXT_INTERAPTIV_MR2 = 20, // Imagination interAptiv MR2
+  AFL_EXT_TX49 = 22            // Toshiba TX49
 };
 
 // Values for the flags1 word of an ABI flags structure.
