@@ -747,7 +747,7 @@ static void addPltEntry(Ctx &ctx, PltSection &plt, GotPltSection &gotPlt,
   plt.addEntry(sym);
   bool isPreemptible = sym.isPreemptible;
   RelExpr expr = isPreemptible ? R_ADDEND : R_ABS;
-  if (!ctx.target->usesGotPlt) {
+  if (!ctx.target->usesGotPlt && !sym.isInIplt) {
     rel.addReloc(
         {type, &plt, sym.getPltOffset(ctx), isPreemptible, sym, 0, expr});
     return;

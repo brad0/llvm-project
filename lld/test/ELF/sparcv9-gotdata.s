@@ -61,8 +61,17 @@
 # RUN: llvm-readelf -S b.so | FileCheck %s --check-prefix=HEADER
 # HEADER: [ 7] .got PROGBITS 00000000002002b8 {{[0-9a-f]+}} 000008
 
-# RUN: not ld.lld -shared ifunc.o 2>&1 | FileCheck %s --check-prefix=IFUNC --implicit-check-not=error:
-# IFUNC: error: {{.*}}relocation R_SPARC_WDISP19 out of range
+## A non-preemptible ifunc is optimized to the address of its IPLT entry:
+## .got (0x200358) - 0x1000b8 = 0x1002a0.
+# RUN: ld.lld -shared ifunc.o -o ifunc.so
+# RUN: llvm-objdump -d --no-show-raw-insn --no-print-imm-hex ifunc.so | FileCheck %s --check-prefix=IFUNC
+# IFUNC:      <_start>:
+# IFUNC-NEXT:   sethi 1024, %l1
+# IFUNC-NEXT:   xor %l1, -184, %l1
+# IFUNC-NEXT:   add %l7, %l1, %l2
+# IFUNC:      Disassembly of section .iplt:
+# IFUNC-EMPTY:
+# IFUNC-NEXT: 00000000001002a0 <ifunc>:
 
 ## The optimization is decided before addresses are known, so an out-of-range
 ## offset is an error rather than a fallback to the GOT load. The offset is

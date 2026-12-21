@@ -892,7 +892,7 @@ uint64_t InputSection::getRelocTargetVA(Ctx &ctx, const Relocation &r,
     return r.sym->getGotVA(ctx) + a - ctx.in.gotPlt->getVA();
   case R_TLSLD_GOT_OFF:
   case R_GOT_OFF:
-    return r.sym->getGotOffset(ctx) + a;
+    return r.sym->getGotVA(ctx) - ctx.in.got->getVA() + a;
   case RE_AARCH64_GOT_PAGE_PC:
     return getAArch64Page(r.sym->getGotVA(ctx) + a) - getAArch64Page(p);
   case RE_AARCH64_GOT_PAGE:

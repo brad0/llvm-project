@@ -28,8 +28,11 @@ public:
   RelType getDynRel(RelType type) const override;
   int64_t getImplicitAddend(const uint8_t *buf, RelType type) const override;
   void writeGotHeader(uint8_t *buf) const override;
+  void writeIgotPlt(uint8_t *buf, const Symbol &s) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
+  void writeIplt(uint8_t *buf, const Symbol &sym,
+                 uint64_t pltEntryAddr) const override;
   void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                        unsigned shard) override;
   void relocate(uint8_t *loc, const Relocation &rel,
@@ -42,11 +45,13 @@ SPARCV9::SPARCV9(Ctx &ctx) : TargetInfo(ctx) {
   gotRel = R_SPARC_GLOB_DAT;
   pltRel = R_SPARC_JMP_SLOT;
   relativeRel = R_SPARC_RELATIVE;
+  iRelativeRel = R_SPARC_IRELATIVE;
   symbolicRel = R_SPARC_64;
   tlsGotRel = R_SPARC_TLS_TPOFF64;
   gotHeaderEntriesNum = 1;
   pltEntrySize = 32;
   pltHeaderSize = 4 * pltEntrySize;
+  ipltEntrySize = 24;
   usesGotPlt = false;
 
   defaultCommonPageSize = 8192;
@@ -92,6 +97,7 @@ int64_t SPARCV9::getImplicitAddend(const uint8_t *buf, RelType type) const {
   case R_SPARC_64:
   case R_SPARC_GLOB_DAT:
   case R_SPARC_RELATIVE:
+  case R_SPARC_IRELATIVE:
   case R_SPARC_TLS_TPOFF64:
     return read64be(buf);
   case R_SPARC_JMP_SLOT:
@@ -479,6 +485,11 @@ void SPARCV9::writeGotHeader(uint8_t *buf) const {
   write64be(buf, ctx.in.dynamic->getVA());
 }
 
+void SPARCV9::writeIgotPlt(uint8_t *buf, const Symbol &s) const {
+  if (ctx.arg.writeAddends)
+    write64be(buf, s.getVA(ctx));
+}
+
 void SPARCV9::writePlt(uint8_t *buf, const Symbol & /*sym*/,
                        uint64_t pltEntryAddr) const {
   const uint8_t pltData[] = {
@@ -496,6 +507,25 @@ void SPARCV9::writePlt(uint8_t *buf, const Symbol & /*sym*/,
   uint64_t off = pltEntryAddr - ctx.in.plt->getVA();
   relocateNoSym(buf, R_SPARC_22, off);
   relocateNoSym(buf + 4, R_SPARC_WDISP19, -(off + 4 - pltEntrySize));
+}
+
+// An IPLT entry jumps to the address in its .igot.plt slot, which an
+// R_SPARC_IRELATIVE relocation sets to the result of the ifunc resolver.
+void SPARCV9::writeIplt(uint8_t *buf, const Symbol &sym,
+                        uint64_t pltEntryAddr) const {
+  const uint8_t ipltData[] = {
+      0x8b, 0x41, 0x40, 0x00, // rd      %pc, %g5
+      0x03, 0x00, 0x00, 0x00, // sethi   %hi(slot - .), %g1
+      0x82, 0x18, 0x60, 0x00, // xor     %g1, %lo(slot - .), %g1
+      0xc2, 0x59, 0x40, 0x01, // ldx     [%g5 + %g1], %g1
+      0x81, 0xc0, 0x60, 0x00, // jmp     %g1
+      0x01, 0x00, 0x00, 0x00  // nop
+  };
+  memcpy(buf, ipltData, sizeof(ipltData));
+
+  uint64_t off = sym.getGotPltVA(ctx) - pltEntryAddr;
+  relocateNoSym(buf + 4, R_SPARC_GOTDATA_OP_HIX22, off);
+  relocateNoSym(buf + 8, R_SPARC_GOTDATA_OP_LOX10, off);
 }
 
 void elf::setSPARCV9TargetInfo(Ctx &ctx) { ctx.target.reset(new SPARCV9(ctx)); }
