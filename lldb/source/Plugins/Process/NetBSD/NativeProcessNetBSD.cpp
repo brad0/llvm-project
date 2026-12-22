@@ -181,24 +181,12 @@ void NativeProcessNetBSD::MonitorExited(lldb::pid_t pid, WaitStatus status) {
 }
 
 void NativeProcessNetBSD::MonitorSIGSTOP(lldb::pid_t pid) {
-  ptrace_siginfo_t info;
-
-  const auto siginfo_err =
-      PtraceWrapper(PT_GET_SIGINFO, pid, &info, sizeof(info));
-
-  // Get details on the signal raised.
-  if (siginfo_err.Success()) {
-    // Handle SIGSTOP from LLGS (LLDB GDB Server)
-    if (info.psi_siginfo.si_code == SI_USER &&
-        info.psi_siginfo.si_pid == ::getpid()) {
-      /* Stop Tracking all Threads attached to Process */
-      for (const auto &thread : m_threads) {
-        static_cast<NativeThreadNetBSD &>(*thread).SetStoppedBySignal(
-            SIGSTOP, &info.psi_siginfo);
-      }
-    }
-    SetState(StateType::eStateStopped, true);
+  /* Stop all Threads attached to Process */
+  for (const auto &thread : m_threads) {
+    static_cast<NativeThreadNetBSD &>(*thread).SetStoppedBySignal(SIGSTOP,
+                                                                  nullptr);
   }
+  SetState(StateType::eStateStopped, true);
 }
 
 void NativeProcessNetBSD::MonitorSIGTRAP(lldb::pid_t pid) {
@@ -218,12 +206,12 @@ void NativeProcessNetBSD::MonitorSIGTRAP(lldb::pid_t pid) {
            info.psi_lwpid, info.psi_siginfo.si_code);
   NativeThreadNetBSD *thread = nullptr;
 
-  if (info.psi_lwpid > 0) {
+  // The process is resumed right away after a thread is created or exits, so
+  // leave the state of the threads alone for TRAP_LWP.
+  if (info.psi_lwpid > 0 && info.psi_siginfo.si_code != TRAP_LWP) {
     for (const auto &t : m_threads) {
-      if (t->GetID() == static_cast<lldb::tid_t>(info.psi_lwpid)) {
+      if (t->GetID() == static_cast<lldb::tid_t>(info.psi_lwpid))
         thread = static_cast<NativeThreadNetBSD *>(t.get());
-        break;
-      }
       static_cast<NativeThreadNetBSD *>(t.get())->SetStoppedWithNoReason();
     }
     if (!thread)
@@ -870,6 +858,9 @@ void NativeProcessNetBSD::RemoveThread(lldb::tid_t thread_id) {
       break;
     }
   }
+
+  if (GetCurrentThreadID() == thread_id)
+    SetCurrentThreadID(m_threads.front()->GetID());
 }
 
 Status NativeProcessNetBSD::Attach() {
