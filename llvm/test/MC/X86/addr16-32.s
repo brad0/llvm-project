@@ -20,4 +20,4 @@ foo:
 # CHECK-NEXT: 67 6d                         insl   %dx, %es:(%edi)
 # CHECK-NEXT: 67 65 6f                      outsl  %gs:(%esi), %dx
 # CHECK-NEXT: 67 6d                         insl   %dx, %es:(%edi)
-# CHECK-NEXT: 67 65 6f                      outsl  %gs:(%esi), %dx
+# CHECK-NEXT: 65 67 6f                      outsl  %gs:(%esi), %dx

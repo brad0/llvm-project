@@ -97,9 +97,12 @@ bool X86_MC::is16BitMemOperand(const MCInst &MI, unsigned Op,
   const MCOperand &Base = MI.getOperand(Op + X86::AddrBaseReg);
   const MCOperand &Index = MI.getOperand(Op + X86::AddrIndexReg);
 
-  if (STI.hasFeature(X86::Is16Bit) && Base.isReg() && !Base.getReg() &&
+  // An absolute address has the address size of the mode, or the other one
+  // with an address size prefix.
+  if (!STI.hasFeature(X86::Is64Bit) && Base.isReg() && !Base.getReg() &&
       Index.isReg() && !Index.getReg())
-    return true;
+    return STI.hasFeature(X86::Is16Bit) !=
+           bool(MI.getFlags() & X86::IP_HAS_AD_SIZE);
   return isMemOperand(MI, Op, X86::GR16RegClassID);
 }
 

@@ -183,7 +183,7 @@ def GS_PREFIX : I<0x65, PrefixByte, (outs), (ins), "gs", []>;
 
 let SchedRW = [WriteNop] in {
 def ADDR16_PREFIX : I<0x67, PrefixByte, (outs), (ins), "addr16", []>,
-                      Requires<[In32BitMode]>;
+                      Requires<[Not64BitMode]>;
 def ADDR32_PREFIX : I<0x67, PrefixByte, (outs), (ins), "addr32", []>,
                       Requires<[In64BitMode]>;
 } // SchedRW

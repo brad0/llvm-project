@@ -431,9 +431,18 @@ void X86InstPrinterCommon::printInstFlags(const MCInst *MI, raw_ostream &O,
   // Determine where the memory operand starts, if present
   int MemoryOperand = X86II::getMemoryOperandIdx(Desc);
 
-  // Address-Size override prefix
-  if (Flags & X86::IP_HAS_AD_SIZE &&
-      !X86_MC::needsAddressSizeOverride(*MI, STI, MemoryOperand, TSFlags)) {
+  // Address-Size override prefix, unless the operands already give the address
+  // size. An absolute address does not.
+  auto OperandsGiveAddrSize = [&]() {
+    if (!STI.hasFeature(X86::Is64Bit) &&
+        (TSFlags & X86II::FormMask) == X86II::RawFrmMemOffs)
+      return false;
+    MCInst NoPrefix(*MI);
+    NoPrefix.setFlags(Flags & ~X86::IP_HAS_AD_SIZE);
+    return X86_MC::needsAddressSizeOverride(NoPrefix, STI, MemoryOperand,
+                                            TSFlags);
+  };
+  if ((Flags & X86::IP_HAS_AD_SIZE) && !OperandsGiveAddrSize()) {
     if (STI.hasFeature(X86::Is16Bit) || STI.hasFeature(X86::Is64Bit))
       O << "\taddr32\t";
     else if (STI.hasFeature(X86::Is32Bit))

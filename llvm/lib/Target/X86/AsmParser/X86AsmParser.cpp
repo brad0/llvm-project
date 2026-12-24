@@ -108,6 +108,12 @@ class X86AsmParser : public MCTargetAsmParser {
   // the opcode the instruction gets is kept here.
   bool DataPrefixTrial = false;
   unsigned DataPrefixTrialOpcode = 0;
+  // addr16 in 32-bit mode or addr32 in 16-bit mode written before the
+  // instruction on the same line.
+  bool ForcedAddrPrefix = false;
+  // The same, followed by a prefix that is an instruction on its own. It
+  // applies to the instruction after that prefix.
+  bool PendingAddrPrefix = false;
 
   enum OpcodePrefix {
     OpcodePrefix_Default,
@@ -1384,6 +1390,9 @@ private:
 
   bool isDataPrefixRedundant(OperandVector &Operands);
 
+  bool parseAddrPrefix(StringRef &Name, SMLoc NameLoc);
+  bool applyAddrPrefix(StringRef Name, OperandVector &Operands);
+
   bool omitRegisterFromClobberLists(MCRegister Reg) override;
 
   /// Parses AVX512 specific operand primitives: masked registers ({%k<NUM>}, {z})
@@ -1785,7 +1794,7 @@ ParseStatus X86AsmParser::tryParseRegister(MCRegister &Reg, SMLoc &StartLoc,
 }
 
 std::unique_ptr<X86Operand> X86AsmParser::DefaultMemSIOperand(SMLoc Loc) {
-  bool Parse32 = is32BitMode() || Code16GCC;
+  bool Parse32 = (is32BitMode() != ForcedAddrPrefix) || Code16GCC;
   MCRegister Basereg =
       is64BitMode() ? X86::RSI : (Parse32 ? X86::ESI : X86::SI);
   const MCExpr *Disp = MCConstantExpr::create(0, getContext());
@@ -1795,7 +1804,7 @@ std::unique_ptr<X86Operand> X86AsmParser::DefaultMemSIOperand(SMLoc Loc) {
 }
 
 std::unique_ptr<X86Operand> X86AsmParser::DefaultMemDIOperand(SMLoc Loc) {
-  bool Parse32 = is32BitMode() || Code16GCC;
+  bool Parse32 = (is32BitMode() != ForcedAddrPrefix) || Code16GCC;
   MCRegister Basereg =
       is64BitMode() ? X86::RDI : (Parse32 ? X86::EDI : X86::DI);
   const MCExpr *Disp = MCConstantExpr::create(0, getContext());
@@ -3493,6 +3502,53 @@ bool X86AsmParser::parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) {
   return Parser.parsePrimaryExpr(Res, EndLoc, nullptr);
 }
 
+/// Parse addr16 in 32-bit mode or addr32 in 16-bit mode in Name if an
+/// instruction or another prefix follows it on the same line, and set Name to
+/// what follows. Return true on error.
+bool X86AsmParser::parseAddrPrefix(StringRef &Name, SMLoc NameLoc) {
+  if (is64BitMode())
+    return false;
+  while (Name == "addr16" || Name == "addr32") {
+    if ((Name == "addr16") == is16BitMode())
+      return Error(NameLoc, "redundant " + Name + " prefix");
+    if (getLexer().isNot(AsmToken::Identifier))
+      return false;
+    if (ForcedAddrPrefix)
+      return Error(NameLoc, "same type of prefix used twice");
+    ForcedAddrPrefix = true;
+    // FIXME: The mnemonic won't match correctly if its not in lower case.
+    Name = getTok().getString();
+    getParser().Lex();
+  }
+  return false;
+}
+
+/// Make the memory operands of an instruction with an addr16 or addr32 prefix
+/// use the address size from the prefix. Return true on error.
+bool X86AsmParser::applyAddrPrefix(StringRef Name, OperandVector &Operands) {
+  // The mnemonic already gives the prefix.
+  if (Name == (is16BitMode() ? "jecxz" : "jcxz"))
+    return Error(Operands[0]->getStartLoc(), "same type of prefix used twice");
+
+  unsigned WrongRC = is16BitMode() ? X86::GR16RegClassID : X86::GR32RegClassID;
+  for (const auto &O : Operands) {
+    auto &Op = static_cast<X86Operand &>(*O);
+    if (!Op.isMem())
+      continue;
+    for (MCRegister Reg : {Op.getMemBaseReg(), Op.getMemIndexReg()})
+      if (Reg && getX86MCRegisterClass(WrongRC).contains(Reg))
+        return Error(Op.getStartLoc(),
+                     is16BitMode() ? "16-bit address with addr32 prefix"
+                                   : "32-bit address with addr16 prefix");
+    // This selects the forms of mov with an offset and no ModR/M byte. Other
+    // absolute addresses get their size when the instruction is encoded, and
+    // the target of a direct branch does not depend on the prefix.
+    if (Name.starts_with("mov") && !Op.getMemBaseReg() && !Op.getMemIndexReg())
+      Op.Mem.ModeSize = is16BitMode() ? 32 : 16;
+  }
+  return false;
+}
+
 bool X86AsmParser::parseInstruction(ParseInstructionInfo &Info, StringRef Name,
                                     SMLoc NameLoc, OperandVector &Operands) {
   MCAsmParser &Parser = getParser();
@@ -3505,6 +3561,7 @@ bool X86AsmParser::parseInstruction(ParseInstructionInfo &Info, StringRef Name,
   ForcedNoFlag = false;
   ForcedDataPrefix = 0;
   DataPrefixMnemonic = {};
+  ForcedAddrPrefix = std::exchange(PendingAddrPrefix, false);
 
   // Parse pseudo prefixes.
   while (true) {
@@ -3573,6 +3630,9 @@ bool X86AsmParser::parseInstruction(ParseInstructionInfo &Info, StringRef Name,
     }
     break;
   }
+
+  if (parseAddrPrefix(Name, NameLoc))
+    return true;
 
   // Support the suffix syntax for overriding displacement size as well.
   if (Name.consume_back(".d32")) {
@@ -3807,6 +3867,8 @@ bool X86AsmParser::parseInstruction(ParseInstructionInfo &Info, StringRef Name,
       Name = Parser.getTok().getString();
       Parser.Lex(); // go to next prefix or instr
     }
+    if (parseAddrPrefix(Name, NameLoc))
+      return true;
   }
 
   if (Flags)
@@ -3823,6 +3885,26 @@ bool X86AsmParser::parseInstruction(ParseInstructionInfo &Info, StringRef Name,
       return Error(NameLoc, "'data32' is not supported in 64-bit mode");
     // Hack to 'data16' for the table lookup.
     PatchedName = "data16";
+  }
+  // addr16 and addr32 have the same encoding.
+  if (PatchedName == "addr32" && is16BitMode())
+    PatchedName = "addr16";
+
+  // An addr16 or addr32 prefix can come after data16 or data32.
+  if (PatchedName == "data16" && !is64BitMode() &&
+      getLexer().is(AsmToken::Identifier) &&
+      (getTok().getString() == "addr16" || getTok().getString() == "addr32")) {
+    AsmToken AddrTok = getTok();
+    Parser.Lex();
+    StringRef Next = AddrTok.getString();
+    // At the end of the line, it is a prefix on its own.
+    if (getLexer().isNot(AsmToken::Identifier)) {
+      getLexer().UnLex(AddrTok);
+    } else {
+      if (parseAddrPrefix(Next, AddrTok.getLoc()))
+        return true;
+      getLexer().UnLex(AsmToken(AsmToken::Identifier, Next));
+    }
   }
 
   // data16 or data32 followed by an instruction on the same line sets the
@@ -3906,6 +3988,17 @@ bool X86AsmParser::parseInstruction(ParseInstructionInfo &Info, StringRef Name,
         (getLexer().is(AsmToken::LCurly) || getLexer().is(AsmToken::RCurly));
     if (getLexer().isNot(AsmToken::EndOfStatement) && !CurlyAsEndOfStatement)
       return TokError("unexpected token in argument list");
+  }
+
+  if (ForcedAddrPrefix) {
+    // A prefix on its own leaves it for the instruction that follows.
+    if (IsPrefix && getLexer().isNot(AsmToken::EndOfStatement)) {
+      PendingAddrPrefix = true;
+    } else {
+      if (applyAddrPrefix(Name, Operands))
+        return true;
+      Flags |= X86::IP_HAS_AD_SIZE;
+    }
   }
 
   // Push the immediate if we extracted one from the mnemonic.
@@ -4488,6 +4581,26 @@ void X86AsmParser::emitInstruction(MCInst &Inst, OperandVector &Operands,
           Opc == X86::JMP_2 || Opc == X86::JMP_4 || Opc == X86::JCC_2 ||
           Opc == X86::JCC_4 || Opc == X86::XBEGIN_2 || Opc == X86::XBEGIN_4)
         Inst.setFlags(Inst.getFlags() | X86::IP_HAS_DATA_PREFIX);
+    }
+  }
+
+  // As in GNU as, an addr16 or addr32 prefix is dropped from a direct branch
+  // with a warning. On jcxz, jecxz, loop, loope and loopne, it sets the size of
+  // the count register.
+  if ((Inst.getFlags() & X86::IP_HAS_AD_SIZE) && !is64BitMode()) {
+    unsigned Opc = Inst.getOpcode();
+    uint64_t TSFlags = MII.get(Opc).TSFlags;
+    bool IsNearBranch = X86II::hasImm(TSFlags) && X86II::isImmPCRel(TSFlags) &&
+                        Opc != X86::JCXZ && Opc != X86::JECXZ &&
+                        Opc != X86::LOOP && Opc != X86::LOOPE &&
+                        Opc != X86::LOOPNE;
+    if (IsNearBranch || Opc == X86::FARCALL16i || Opc == X86::FARCALL32i ||
+        Opc == X86::FARJMP16i || Opc == X86::FARJMP32i) {
+      StringRef Mnemonic = static_cast<X86Operand &>(*Operands[0]).getToken();
+      Warning(Inst.getLoc(), Twine("skipping '") +
+                                 (is16BitMode() ? "addr32" : "addr16") +
+                                 "' prefix on '" + Mnemonic + "'");
+      Inst.setFlags(Inst.getFlags() & ~X86::IP_HAS_AD_SIZE);
     }
   }
 

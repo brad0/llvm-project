@@ -42,10 +42,13 @@ void X86IntelInstPrinter::printInst(const MCInst *MI, uint64_t Address,
                                     raw_ostream &OS) {
   printInstFlags(MI, OS, STI);
 
-  // In 16-bit mode, print data16 as data32.
+  // In 16-bit mode, print data16 as data32 and addr16 as addr32.
   if (MI->getOpcode() == X86::DATA16_PREFIX &&
       STI.hasFeature(X86::Is16Bit)) {
     OS << "\tdata32";
+  } else if (MI->getOpcode() == X86::ADDR16_PREFIX &&
+             STI.hasFeature(X86::Is16Bit)) {
+    OS << "\taddr32";
   } else if (!printSizedInstr(MI, Address, STI, OS) &&
              !printAliasInstr(MI, Address, OS) && !printVecCompareInstr(MI, OS))
     printInstruction(MI, Address, OS);

@@ -84,6 +84,11 @@ void X86ATTInstPrinter::printInst(const MCInst *MI, uint64_t Address,
            STI.hasFeature(X86::Is16Bit)) {
     OS << "\tdata32";
   }
+  // Likewise for addr16 and addr32.
+  else if (MI->getOpcode() == X86::ADDR16_PREFIX &&
+           STI.hasFeature(X86::Is16Bit)) {
+    OS << "\taddr32";
+  }
   // Try to print any aliases first.
   else if (!printAliasInstr(MI, Address, OS) && !printVecCompareInstr(MI, OS))
     printInstruction(MI, Address, OS);
