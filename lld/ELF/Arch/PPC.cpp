@@ -341,9 +341,13 @@ void PPC::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
         sym.setFlags(NEEDS_PLT);
         sec.addReloc({RE_PPC32_PLTREL, type, offset, addend, &sym});
       } else {
-        // The 0x8000 bit of r_addend selects call stub type; mask it for direct
-        // calls.
-        addend &= ~0x8000;
+        // The addend says how r30 is set up, not where to branch, so a direct
+        // call ignores it. With a section symbol, some LLVM versions put the
+        // offset of the function in the addend as well; keep that offset.
+        if (sym.isSection())
+          addend &= ~0x8000;
+        else
+          addend = 0;
         rs.processAux(R_PC, type, offset, sym, addend);
       }
       continue;

@@ -1,0 +1,40 @@
+# REQUIRES: ppc
+## With a section symbol, the addend of R_PPC_PLTREL24 has the offset of the
+## function as well as the 0x8000 for r30. A direct call keeps that offset.
+
+# RUN: yaml2obj %s -o %t.o
+# RUN: ld.lld %t.o -o %t
+# RUN: llvm-objdump -d --no-show-raw-insn %t | FileCheck %s
+
+# CHECK:      [[#%x,ADDR:]] <_start>:
+# CHECK-NEXT:   b 0x[[#%x,ADDR+8]]
+# CHECK-NEXT:   nop
+# CHECK-NEXT:   blr
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2MSB
+  Type:    ET_REL
+  Machine: EM_PPC
+Sections:
+  - Name:         .text
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_EXECINSTR ]
+    AddressAlign: 4
+    Content:      48000000600000004E800020
+  - Name:         .rela.text
+    Type:         SHT_RELA
+    Info:         .text
+    Relocations:
+      - Offset: 0x0
+        Symbol: .text
+        Type:   R_PPC_PLTREL24
+        Addend: 0x8008
+Symbols:
+  - Name:    .text
+    Type:    STT_SECTION
+    Section: .text
+  - Name:    _start
+    Section: .text
+    Binding: STB_GLOBAL
