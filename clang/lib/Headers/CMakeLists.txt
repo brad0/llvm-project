@@ -154,6 +154,10 @@ set(spirv_files
   __clang_spirv_math.h
   )
 
+set(sparc_files
+  visintrin.h
+  )
+
 set(systemz_files
   s390intrin.h
   vecintrin.h
@@ -356,6 +360,7 @@ set(files
   ${ppc_files}
   ${ppc_htm_files}
   ${riscv_files}
+  ${sparc_files}
   ${spirv_files}
   ${systemz_files}
   ${ve_files}
@@ -622,6 +627,7 @@ add_header_target("mips-resource-headers" "${mips_msa_files}")
 add_header_target("ppc-resource-headers" "${ppc_files};${ppc_wrapper_files}")
 add_header_target("ppc-htm-resource-headers" "${ppc_htm_files}")
 add_header_target("riscv-resource-headers" "${riscv_files};${riscv_generated_files}")
+add_header_target("sparc-resource-headers" "${sparc_files}")
 add_header_target("systemz-resource-headers" "${systemz_files};${zos_wrapper_files}")
 add_header_target("ve-resource-headers" "${ve_files}")
 add_header_target("webassembly-resource-headers" "${webassembly_files}")
@@ -810,6 +816,12 @@ install(
   DESTINATION ${header_install_dir}
   EXCLUDE_FROM_ALL
   COMPONENT riscv-resource-headers)
+
+install(
+  FILES ${sparc_files}
+  DESTINATION ${header_install_dir}
+  EXCLUDE_FROM_ALL
+  COMPONENT sparc-resource-headers)
 
 install(
   FILES ${systemz_files}
