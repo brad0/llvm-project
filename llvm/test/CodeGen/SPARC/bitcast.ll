@@ -208,9 +208,9 @@ define double @v2i32_build_vector(i32 %x, i32 %y) nounwind {
 ;
 ; VIS3-LABEL: v2i32_build_vector:
 ; VIS3:       ! %bb.0:
-; VIS3-NEXT:    sllx %o0, 32, %o0
 ; VIS3-NEXT:    srl %o1, 0, %o1
-; VIS3-NEXT:    or %o1, %o0, %o0
+; VIS3-NEXT:    sllx %o0, 32, %o0
+; VIS3-NEXT:    or %o0, %o1, %o0
 ; VIS3-NEXT:    retl
 ; VIS3-NEXT:    movxtod %o0, %f0
 ;

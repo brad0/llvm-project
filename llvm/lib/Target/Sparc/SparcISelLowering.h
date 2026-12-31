@@ -151,6 +151,13 @@ namespace llvm {
 
     SDValue LowerF128_LibCallArg(SDValue Chain, ArgListTy &Args, SDValue Arg,
                                  const SDLoc &DL, SelectionDAG &DAG) const;
+    bool hasVISVectors() const;
+    SmallVector<MVT, 5> getVISVectorTypes() const;
+    bool isFPRegType(EVT VT) const;
+    SDValue LowerVISBitcast(SDValue Op) const;
+    SDValue LowerVISBuildVector(SDValue Op, SelectionDAG &DAG) const;
+    SDValue LowerVISExtractElt(SDValue Op, SelectionDAG &DAG) const;
+
     SDValue LowerF128Op(SDValue Op, SelectionDAG &DAG, RTLIB::Libcall LibFunc,
                         unsigned numArgs) const;
     SDValue LowerF128Compare(SDValue LHS, SDValue RHS, unsigned &SPCC,

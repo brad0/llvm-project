@@ -1945,6 +1945,38 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
     //    AddPromotedToType(ISD::STORE, MVT::i64, MVT::v2i32);
   }
 
+  // With VIS, small integer vectors go in the floating-point registers. On
+  // 32-bit SPARC v2i32 stays an integer register pair.
+  if (hasVISVectors()) {
+    for (MVT VT : getVISVectorTypes()) {
+      addRegisterClass(VT, VT.getSizeInBits() == 64 ? &SP::DFPRegsRegClass
+                                                    : &SP::FPRegsRegClass);
+      for (unsigned Op = 0; Op < ISD::BUILTIN_OP_END; ++Op)
+        setOperationAction(Op, VT, Expand);
+      for (MVT InnerVT : MVT::all_valuetypes()) {
+        setTruncStoreAction(VT, InnerVT, Expand);
+        setTruncStoreAction(InnerVT, VT, Expand);
+        setLoadExtAction(ISD::SEXTLOAD, VT, InnerVT, Expand);
+        setLoadExtAction(ISD::ZEXTLOAD, VT, InnerVT, Expand);
+        setLoadExtAction(ISD::EXTLOAD, VT, InnerVT, Expand);
+        setLoadExtAction(ISD::SEXTLOAD, InnerVT, VT, Expand);
+        setLoadExtAction(ISD::ZEXTLOAD, InnerVT, VT, Expand);
+        setLoadExtAction(ISD::EXTLOAD, InnerVT, VT, Expand);
+      }
+      setOperationAction({ISD::LOAD, ISD::STORE, ISD::UNDEF, ISD::AND,
+                          ISD::OR, ISD::XOR},
+                         VT, Legal);
+      setOperationAction(
+          {ISD::BITCAST, ISD::BUILD_VECTOR, ISD::EXTRACT_VECTOR_ELT}, VT,
+          Custom);
+    }
+    // fpadd16, fpadd32, fpadd16s and their fpsub forms.
+    setOperationAction({ISD::ADD, ISD::SUB}, {MVT::v4i16, MVT::v2i16}, Legal);
+    if (Subtarget->is64Bit())
+      setOperationAction({ISD::ADD, ISD::SUB}, MVT::v2i32, Legal);
+    setOperationAction(ISD::BITCAST, {MVT::f32, MVT::f64}, Custom);
+  }
+
   // Turn FP extload into load/fpextend
   for (MVT VT : MVT::fp_valuetypes()) {
     setLoadExtAction(ISD::EXTLOAD, VT, MVT::f16, Expand);
@@ -2010,8 +2042,9 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::FP16_TO_FP, MVT::f128, Expand);
   setOperationAction(ISD::FP_TO_FP16, MVT::f128, Expand);
 
-  setOperationAction(ISD::BITCAST, MVT::f32,
-                     Subtarget->isVIS3() ? Legal : Expand);
+  if (!hasVISVectors())
+    setOperationAction(ISD::BITCAST, MVT::f32,
+                       Subtarget->isVIS3() ? Legal : Expand);
   setOperationAction(ISD::BITCAST, MVT::i32,
                      Subtarget->isVIS3() ? Legal : Expand);
 
@@ -2050,8 +2083,9 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
   }
 
   if (Subtarget->is64Bit()) {
-    setOperationAction(ISD::BITCAST, MVT::f64,
-                       Subtarget->isVIS3() ? Legal : Expand);
+    if (!hasVISVectors())
+      setOperationAction(ISD::BITCAST, MVT::f64,
+                         Subtarget->isVIS3() ? Legal : Expand);
     setOperationAction(ISD::BITCAST, MVT::i64,
                        Subtarget->isVIS3() ? Legal : Expand);
     setOperationAction(ISD::SELECT, MVT::i64, Expand);
@@ -2295,7 +2329,7 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
   }
 
   // Custom combine bitcast between f64 and v2i32
-  if (!Subtarget->is64Bit())
+  if (!Subtarget->is64Bit() || hasVISVectors())
     setTargetDAGCombine(ISD::BITCAST);
 
   // A pair of floats is the two halves of a double register, so a bitcast
@@ -4100,6 +4134,95 @@ static SDValue LowerV2F32ToF64Bitcast(SDValue Op, SelectionDAG &DAG) {
   return DAG.getTargetInsertSubreg(SP::sub_odd, DL, MVT::f64, Pair, Elt1);
 }
 
+bool SparcTargetLowering::hasVISVectors() const {
+  return Subtarget->isVIS() && !Subtarget->useSoftFloat();
+}
+
+SmallVector<MVT, 5> SparcTargetLowering::getVISVectorTypes() const {
+  SmallVector<MVT, 5> VTs = {MVT::v8i8, MVT::v4i16, MVT::v4i8, MVT::v2i16};
+  if (Subtarget->is64Bit())
+    VTs.push_back(MVT::v2i32);
+  return VTs;
+}
+
+// Return true if VT is in the floating-point registers.
+bool SparcTargetLowering::isFPRegType(EVT VT) const {
+  if (VT == MVT::f32 || VT == MVT::f64)
+    return true;
+  return hasVISVectors() && VT.isSimple() &&
+         is_contained(getVISVectorTypes(), VT.getSimpleVT());
+}
+
+// A bitcast between types in the floating-point registers is free. One
+// between them and an integer needs VIS3, or else goes through the stack.
+SDValue SparcTargetLowering::LowerVISBitcast(SDValue Op) const {
+  EVT VT = Op.getValueType();
+  EVT SrcVT = Op.getOperand(0).getValueType();
+  if (isFPRegType(VT) && isFPRegType(SrcVT))
+    return Op;
+  if (Subtarget->isVIS3() && (isFPRegType(VT) || isFPRegType(SrcVT)) &&
+      (VT == MVT::i32 || VT == MVT::i64 || SrcVT == MVT::i32 ||
+       SrcVT == MVT::i64))
+    return Op;
+  return SDValue();
+}
+
+// An all-zeros or all-ones vector is fzero or fone. With VIS3 put other
+// non-constant vectors together in an integer register. Expand the rest.
+SDValue SparcTargetLowering::LowerVISBuildVector(SDValue Op,
+                                                 SelectionDAG &DAG) const {
+  if (ISD::isBuildVectorAllZeros(Op) ||
+      ISD::isBuildVectorAllOnes(Op))
+    return Op;
+
+  EVT VT = Op.getValueType();
+  MVT IntVT = MVT::getIntegerVT(VT.getSizeInBits());
+  if (!Subtarget->isVIS3() || !isTypeLegal(IntVT) ||
+      ISD::isBuildVectorOfConstantSDNodes(Op))
+    return SDValue();
+
+  SDLoc DL(Op);
+  EVT EltVT = VT.getVectorElementType();
+  unsigned NumElts = VT.getVectorNumElements();
+  SDValue Res = DAG.getConstant(0, DL, IntVT);
+  for (unsigned I = 0; I != NumElts; ++I) {
+    SDValue Elt = Op.getOperand(I);
+    if (Elt.isUndef())
+      continue;
+    // Element 0 is in the most significant bits.
+    Elt = DAG.getZeroExtendInReg(DAG.getAnyExtOrTrunc(Elt, DL, IntVT), DL,
+                                 EltVT);
+    unsigned Shift = (NumElts - 1 - I) * EltVT.getSizeInBits();
+    if (Shift)
+      Elt = DAG.getNode(ISD::SHL, DL, IntVT, Elt,
+                        DAG.getShiftAmountConstant(Shift, IntVT, DL));
+    Res = DAG.getNode(ISD::OR, DL, IntVT, Res, Elt);
+  }
+  return DAG.getBitcast(VT, Res);
+}
+
+// With VIS3 move the vector to an integer register and shift the element
+// down. Expand the rest.
+SDValue SparcTargetLowering::LowerVISExtractElt(SDValue Op,
+                                                SelectionDAG &DAG) const {
+  SDValue Vec = Op.getOperand(0);
+  auto *Idx = dyn_cast<ConstantSDNode>(Op.getOperand(1));
+  EVT VecVT = Vec.getValueType();
+  MVT IntVT = MVT::getIntegerVT(VecVT.getSizeInBits());
+  if (!Idx || !Subtarget->isVIS3() || !isTypeLegal(IntVT) ||
+      Idx->getZExtValue() >= VecVT.getVectorNumElements())
+    return SDValue();
+
+  SDLoc DL(Op);
+  unsigned Shift = (VecVT.getVectorNumElements() - 1 - Idx->getZExtValue()) *
+                   VecVT.getScalarSizeInBits();
+  SDValue Res = DAG.getBitcast(IntVT, Vec);
+  if (Shift)
+    Res = DAG.getNode(ISD::SRL, DL, IntVT, Res,
+                      DAG.getShiftAmountConstant(Shift, IntVT, DL));
+  return DAG.getAnyExtOrTrunc(Res, DL, Op.getValueType());
+}
+
 SDValue SparcTargetLowering::
 LowerOperation(SDValue Op, SelectionDAG &DAG) const {
 
@@ -4111,7 +4234,11 @@ LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   default: llvm_unreachable("Should not custom lower this!");
 
   case ISD::BITCAST:
-    return LowerV2F32ToF64Bitcast(Op, DAG);
+    if (SDValue V = LowerV2F32ToF64Bitcast(Op, DAG))
+      return V;
+    return LowerVISBitcast(Op);
+  case ISD::BUILD_VECTOR:
+    return LowerVISBuildVector(Op, DAG);
 
   case ISD::RETURNADDR:         return LowerRETURNADDR(Op, DAG, *this,
                                                        Subtarget);
@@ -4182,7 +4309,9 @@ LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   case ISD::ATOMIC_FENCE:
     return LowerATOMIC_FENCE(Op, DAG);
   case ISD::EXTRACT_VECTOR_ELT:
-    return LowerEXTRACT_VECTOR_ELT(Op, DAG);
+    if (Op.getOperand(0).getValueType() == MVT::v2i32 && !is64Bit)
+      return LowerEXTRACT_VECTOR_ELT(Op, DAG);
+    return LowerVISExtractElt(Op, DAG);
   case ISD::INTRINSIC_WO_CHAIN: return LowerINTRINSIC_WO_CHAIN(Op, DAG);
   case ISD::UMULO:
   case ISD::SMULO:
@@ -4209,6 +4338,20 @@ SDValue SparcTargetLowering::PerformBITCASTCombine(SDNode *N,
   if (isa<ConstantFPSDNode>(Src) && N->getSimpleValueType(0) == MVT::v2i32 &&
       Src.getSimpleValueType() == MVT::f64)
     return bitcastConstantFPToInt(cast<ConstantFPSDNode>(Src), dl, DCI.DAG);
+
+  // Fold a bitcast of a constant vector to an integer, so that it does not
+  // go through the constant pool and the stack.
+  EVT VT = N->getValueType(0);
+  auto *BV = dyn_cast<BuildVectorSDNode>(Src);
+  if (BV && VT.isScalarInteger() && isTypeLegal(VT) &&
+      ISD::isBuildVectorOfConstantSDNodes(Src)) {
+    SmallVector<APInt> RawBits;
+    BitVector Undefs;
+    if (BV->getConstantRawBits(DCI.DAG.getDataLayout().isLittleEndian(),
+                               VT.getSizeInBits(), RawBits, Undefs) &&
+        RawBits.size() == 1)
+      return DCI.DAG.getConstant(RawBits[0], dl, VT);
+  }
 
   return SDValue();
 }

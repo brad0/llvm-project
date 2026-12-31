@@ -350,6 +350,50 @@ def FPMINU16 : VISInst<0b101011011, "fpminu16">;
 def FPMINU32 : VISInst<0b101011100, "fpminu32">;
 } // Predicates = [HasVIS4]
 
+// Integer vectors in the floating-point registers. On 32-bit SPARC v2i32 is
+// an integer register pair instead.
+multiclass VISVecPats<list<ValueType> VTs, Instruction LdRR, Instruction LdRI,
+                      Instruction StRR, Instruction StRI, Instruction Zero,
+                      Instruction One, Instruction And, Instruction Or,
+                      Instruction Xor, Instruction Not, Instruction AndNot2,
+                      Instruction OrNot2, Instruction Nand, Instruction Nor,
+                      Instruction Xnor> {
+  foreach VT = VTs in {
+    def : Pat<(VT (load ADDRrr:$addr)), (LdRR ADDRrr:$addr)>;
+    def : Pat<(VT (load ADDRri:$addr)), (LdRI ADDRri:$addr)>;
+    def : Pat<(store VT:$v, ADDRrr:$addr), (StRR ADDRrr:$addr, $v)>;
+    def : Pat<(store VT:$v, ADDRri:$addr), (StRI ADDRri:$addr, $v)>;
+
+    def : Pat<(VT immAllZerosV), (Zero)>;
+    def : Pat<(VT immAllOnesV), (One)>;
+
+    def : Pat<(and VT:$a, VT:$b), (And $a, $b)>;
+    def : Pat<(or VT:$a, VT:$b), (Or $a, $b)>;
+    def : Pat<(xor VT:$a, VT:$b), (Xor $a, $b)>;
+    def : Pat<(not VT:$a), (Not $a)>;
+    def : Pat<(and VT:$a, (not VT:$b)), (AndNot2 $a, $b)>;
+    def : Pat<(or VT:$a, (not VT:$b)), (OrNot2 $a, $b)>;
+    def : Pat<(not (and VT:$a, VT:$b)), (Nand $a, $b)>;
+    def : Pat<(not (or VT:$a, VT:$b)), (Nor $a, $b)>;
+    def : Pat<(not (xor VT:$a, VT:$b)), (Xnor $a, $b)>;
+  }
+}
+
+multiclass VISVec64Pats<list<ValueType> VTs>
+    : VISVecPats<VTs, LDDFrr, LDDFri, STDFrr, STDFri, FZERO, FONE, FAND, FOR,
+                 FXOR, FNOT1, FANDNOT2, FORNOT2, FNAND, FNOR, FXNOR>;
+multiclass VISVec32Pats<list<ValueType> VTs>
+    : VISVecPats<VTs, LDFrr, LDFri, STFrr, STFri, FZEROS, FONES, FANDS, FORS,
+                 FXORS, FNOT1S, FANDNOT2S, FORNOT2S, FNANDS, FNORS, FXNORS>;
+
+// Same-size types in the floating-point registers share the register.
+multiclass VISBitconvertPats<list<ValueType> vts, RegisterClass rc> {
+  foreach DstVT = vts in
+    foreach SrcVT = vts in
+      if !ne(DstVT, SrcVT) then
+        def : Pat<(DstVT (bitconvert (SrcVT rc:$src))), (DstVT rc:$src)>;
+}
+
 // FP immediate patterns.
 def fpimm0 : FPImmLeaf<fAny, [{return Imm.isPosZero();}]>;
 def fpnegimm0 : FPImmLeaf<fAny, [{return Imm.isNegZero();}]>;
@@ -364,6 +408,43 @@ def : Pat<(f32 fpimm0), (FZEROS)>;
 def : Pat<(f64 fpnegimm0), (FNEGD (FZERO))>;
 def : Pat<(f32 fpnegimm0), (FNEGS (FZEROS))>;
 } // Predicates = [HasVIS]
+
+// Give these priority over the v2i32 integer register pair patterns.
+let AddedComplexity = 10 in {
+let Predicates = [HasVIS] in {
+defm : VISVec64Pats<[v8i8, v4i16]>;
+defm : VISVec32Pats<[v4i8, v2i16]>;
+defm : VISBitconvertPats<[f64, v8i8, v4i16], DFPRegs>;
+defm : VISBitconvertPats<[f32, v4i8, v2i16], FPRegs>;
+
+def : Pat<(v4i16 (add v4i16:$a, v4i16:$b)), (FPADD16 $a, $b)>;
+def : Pat<(v4i16 (sub v4i16:$a, v4i16:$b)), (FPSUB16 $a, $b)>;
+def : Pat<(v2i16 (add v2i16:$a, v2i16:$b)), (FPADD16S $a, $b)>;
+def : Pat<(v2i16 (sub v2i16:$a, v2i16:$b)), (FPSUB16S $a, $b)>;
+} // Predicates = [HasVIS]
+
+let Predicates = [HasVIS, Is64Bit] in {
+defm : VISVec64Pats<[v2i32]>;
+defm : VISBitconvertPats<[f64, v8i8, v4i16, v2i32], DFPRegs>;
+
+def : Pat<(v2i32 (add v2i32:$a, v2i32:$b)), (FPADD32 $a, $b)>;
+def : Pat<(v2i32 (sub v2i32:$a, v2i32:$b)), (FPSUB32 $a, $b)>;
+} // Predicates = [HasVIS, Is64Bit]
+
+// Moves between the integer and floating-point registers.
+let Predicates = [HasVIS3] in {
+foreach VT = [v4i8, v2i16] in {
+  def : Pat<(i32 (bitconvert VT:$src)), (MOVSTOUW $src)>;
+  def : Pat<(VT (bitconvert i32:$src)), (MOVWTOS $src)>;
+}
+}
+let Predicates = [HasVIS3, Is64Bit] in {
+foreach VT = [v8i8, v4i16, v2i32] in {
+  def : Pat<(i64 (bitconvert VT:$src)), (MOVDTOX $src)>;
+  def : Pat<(VT (bitconvert i64:$src)), (MOVXTOD $src)>;
+}
+}
+} // AddedComplexity = 10
 
 // VIS3 instruction patterns.
 let Predicates = [HasVIS3] in {

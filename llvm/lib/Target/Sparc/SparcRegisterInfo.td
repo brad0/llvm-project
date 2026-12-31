@@ -384,8 +384,11 @@ def IntRegsV8Plus : RegisterClass<"SP", [i32], 32,
 def LeafI64Regs : RegisterClass<"SP", [i64], 64, (add IntRegsV8Plus)>;
 
 // Floating point register classes.
-def FPRegs : RegisterClass<"SP", [f32], 32, (sequence "F%u", 0, 31)>;
-def DFPRegs : RegisterClass<"SP", [f64], 64, (sequence "D%u", 0, 31)> {
+// With VIS, small integer vectors also go in the floating-point registers.
+def FPRegs : RegisterClass<"SP", [f32, v4i8, v2i16], 32,
+                           (sequence "F%u", 0, 31)>;
+def DFPRegs : RegisterClass<"SP", [f64, v8i8, v4i16, v2i32], 64,
+                            (sequence "D%u", 0, 31)> {
   let CoerceFromRegClass = FPRegs;
 }
 // Canonical registers returned by MatchRegisterName for "f0".."f62": F0..F31
