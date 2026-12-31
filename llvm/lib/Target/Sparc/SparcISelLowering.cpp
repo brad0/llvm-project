@@ -1967,9 +1967,12 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
                           ISD::OR, ISD::XOR},
                          VT, Legal);
       setOperationAction(
-          {ISD::BITCAST, ISD::BUILD_VECTOR, ISD::EXTRACT_VECTOR_ELT}, VT,
-          Custom);
+          {ISD::BITCAST, ISD::BUILD_VECTOR, ISD::EXTRACT_VECTOR_ELT,
+           ISD::INSERT_VECTOR_ELT, ISD::SCALAR_TO_VECTOR, ISD::VECTOR_SHUFFLE},
+          VT, Custom);
     }
+    setOperationAction(ISD::CONCAT_VECTORS, {MVT::v8i8, MVT::v4i16}, Legal);
+    setOperationAction(ISD::EXTRACT_SUBVECTOR, {MVT::v4i8, MVT::v2i16}, Legal);
     // fpadd16, fpadd32, fpadd16s and their fpsub forms.
     setOperationAction({ISD::ADD, ISD::SUB}, {MVT::v4i16, MVT::v2i16}, Legal);
     if (Subtarget->is64Bit())
@@ -4201,6 +4204,151 @@ SDValue SparcTargetLowering::LowerVISBuildVector(SDValue Op,
   return DAG.getBitcast(VT, Res);
 }
 
+// With VIS3 insert the element in an integer register. Expand the rest.
+SDValue SparcTargetLowering::LowerVISInsertElt(SDValue Op,
+                                               SelectionDAG &DAG) const {
+  SDValue Vec = Op.getOperand(0);
+  auto *Idx = dyn_cast<ConstantSDNode>(Op.getOperand(2));
+  EVT VT = Op.getValueType();
+  MVT IntVT = MVT::getIntegerVT(VT.getSizeInBits());
+  if (!Idx || !Subtarget->isVIS3() || !isTypeLegal(IntVT) ||
+      Idx->getZExtValue() >= VT.getVectorNumElements())
+    return SDValue();
+
+  SDLoc DL(Op);
+  EVT EltVT = VT.getVectorElementType();
+  unsigned EltBits = EltVT.getSizeInBits();
+  unsigned Shift =
+      (VT.getVectorNumElements() - 1 - Idx->getZExtValue()) * EltBits;
+  APInt Mask = APInt::getBitsSet(IntVT.getSizeInBits(), Shift, Shift + EltBits);
+  SDValue Int = DAG.getNode(ISD::AND, DL, IntVT, DAG.getBitcast(IntVT, Vec),
+                            DAG.getConstant(~Mask, DL, IntVT));
+  SDValue Elt = DAG.getZeroExtendInReg(
+      DAG.getAnyExtOrTrunc(Op.getOperand(1), DL, IntVT), DL, EltVT);
+  if (Shift)
+    Elt = DAG.getNode(ISD::SHL, DL, IntVT, Elt,
+                      DAG.getShiftAmountConstant(Shift, IntVT, DL));
+  return DAG.getBitcast(VT, DAG.getNode(ISD::OR, DL, IntVT, Int, Elt));
+}
+
+// Turn scalar_to_vector into a build_vector, which VIS3 can put together in
+// an integer register.
+SDValue SparcTargetLowering::LowerVISScalarToVector(SDValue Op,
+                                                    SelectionDAG &DAG) const {
+  EVT VT = Op.getValueType();
+  if (!Subtarget->isVIS3() ||
+      !isTypeLegal(MVT::getIntegerVT(VT.getSizeInBits())))
+    return SDValue();
+  SmallVector<SDValue> Elts(VT.getVectorNumElements(),
+                            DAG.getUNDEF(Op.getOperand(0).getValueType()));
+  Elts[0] = Op.getOperand(0);
+  return DAG.getBuildVector(VT, SDLoc(Op), Elts);
+}
+
+// Return the start of the rotation if Mask takes consecutive elements of the
+// two sources put together, or of one source used twice, else -1.
+static int getVISRotation(ArrayRef<int> Mask, bool OneSource) {
+  int N = Mask.size();
+  for (int Start = 1; Start < N; ++Start) {
+    bool Match = true;
+    for (int I = 0; I != N && Match; ++I)
+      Match = Mask[I] < 0 || (OneSource ? Mask[I] % N == (Start + I) % N
+                                        : Mask[I] == Start + I);
+    if (Match)
+      return Start;
+  }
+  return -1;
+}
+
+// Return the source halves if a v8i8 Mask interleaves the bytes of a half of
+// each source, as fpmerge does. Half is 0 or 4.
+static bool isVISMerge(ArrayRef<int> Mask, unsigned &Half, int &SrcA,
+                       int &SrcB) {
+  for (Half = 0; Half <= 4; Half += 4) {
+    SrcA = SrcB = -1;
+    bool Match = true;
+    for (unsigned I = 0; I != 8 && Match; ++I) {
+      int M = Mask[I];
+      if (M < 0)
+        continue;
+      int &Src = I % 2 ? SrcB : SrcA;
+      Match = unsigned(M % 8) == Half + I / 2 && (Src < 0 || Src == M / 8);
+      Src = M / 8;
+    }
+    if (Match)
+      return true;
+  }
+  return false;
+}
+
+// Lower a shuffle to fpmerge or faligndata where it fits, else with VIS2 to
+// bshuffle, with the source byte for each byte of the result in GSR.mask,
+// most significant byte first. A 4-byte vector is shuffled in a double
+// register holding both sources.
+SDValue SparcTargetLowering::LowerVISShuffle(SDValue Op,
+                                             SelectionDAG &DAG) const {
+  auto *SVN = cast<ShuffleVectorSDNode>(Op);
+  EVT VT = Op.getValueType();
+  SDLoc DL(Op);
+  unsigned NumElts = VT.getVectorNumElements();
+  unsigned EltBytes = VT.getScalarSizeInBits() / 8;
+  bool Narrow = VT.getSizeInBits() == 32;
+  SDValue V1 = Op.getOperand(0), V2 = Op.getOperand(1);
+  ArrayRef<int> ShufMask = SVN->getMask();
+
+  if (!Narrow) {
+    unsigned Half;
+    int SrcA, SrcB;
+    if (VT == MVT::v8i8 && isVISMerge(ShufMask, Half, SrcA, SrcB)) {
+      SDValue Idx = DAG.getVectorIdxConstant(Half, DL);
+      SDValue A = DAG.getNode(ISD::EXTRACT_SUBVECTOR, DL, MVT::v4i8,
+                              SrcA == 1 ? V2 : V1, Idx);
+      SDValue B = DAG.getNode(ISD::EXTRACT_SUBVECTOR, DL, MVT::v4i8,
+                              SrcB == 1 ? V2 : V1, Idx);
+      return DAG.getNode(SPISD::FPMERGE, DL, VT, A, B);
+    }
+    bool OneSource = V2.isUndef() || V1 == V2;
+    int Start = getVISRotation(ShufMask, OneSource);
+    if (Start > 0) {
+      SDValue B = OneSource ? V1 : V2;
+      SDValue Res = DAG.getNode(
+          SPISD::FALIGNDATA, DL, MVT::v8i8, DAG.getBitcast(MVT::v8i8, V1),
+          DAG.getBitcast(MVT::v8i8, B),
+          DAG.getTargetConstant(Start * EltBytes, DL, MVT::i32));
+      return DAG.getBitcast(VT, Res);
+    }
+  }
+
+  if (!Subtarget->isVIS2())
+    return SDValue();
+  if (V2.isUndef())
+    V2 = V1;
+  if (Narrow) {
+    EVT WideVT = VT.getDoubleNumVectorElementsVT(*DAG.getContext());
+    V1 = DAG.getNode(ISD::CONCAT_VECTORS, DL, WideVT, V1, V2);
+    V2 = V1;
+  }
+
+  uint32_t Mask = 0;
+  for (unsigned Byte = 0; Byte != 8; ++Byte) {
+    unsigned Elt = Byte / EltBytes;
+    int M = Elt < NumElts ? SVN->getMaskElt(Elt) : -1;
+    unsigned Src = M < 0 ? 0 : M * EltBytes + Byte % EltBytes;
+    Mask |= Src << (28 - 4 * Byte);
+  }
+
+  SDValue Res = DAG.getNode(SPISD::BSHUFFLE, DL, MVT::v8i8,
+                            DAG.getBitcast(MVT::v8i8, V1),
+                            DAG.getBitcast(MVT::v8i8, V2),
+                            DAG.getConstant(Mask, DL, MVT::i32));
+  if (!Narrow)
+    return DAG.getBitcast(VT, Res);
+  EVT WideVT = VT.getDoubleNumVectorElementsVT(*DAG.getContext());
+  return DAG.getNode(ISD::EXTRACT_SUBVECTOR, DL, VT,
+                     DAG.getBitcast(WideVT, Res),
+                     DAG.getVectorIdxConstant(0, DL));
+}
+
 // With VIS3 move the vector to an integer register and shift the element
 // down. Expand the rest.
 SDValue SparcTargetLowering::LowerVISExtractElt(SDValue Op,
@@ -4239,6 +4387,12 @@ LowerOperation(SDValue Op, SelectionDAG &DAG) const {
     return LowerVISBitcast(Op);
   case ISD::BUILD_VECTOR:
     return LowerVISBuildVector(Op, DAG);
+  case ISD::INSERT_VECTOR_ELT:
+    return LowerVISInsertElt(Op, DAG);
+  case ISD::SCALAR_TO_VECTOR:
+    return LowerVISScalarToVector(Op, DAG);
+  case ISD::VECTOR_SHUFFLE:
+    return LowerVISShuffle(Op, DAG);
 
   case ISD::RETURNADDR:         return LowerRETURNADDR(Op, DAG, *this,
                                                        Subtarget);
@@ -4585,6 +4739,43 @@ SparcTargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     llvm_unreachable("Unknown custom-inserter instruction");
   case SP::ReadCycleCounter:
     return emitReadCycleCounter(MI, BB);
+  case SP::FALIGNDATA_OFF: {
+    // alignaddr %off, %g0, %g0 sets GSR.align for the faligndata.
+    const TargetInstrInfo &TII = *Subtarget->getInstrInfo();
+    MachineRegisterInfo &MRI = BB->getParent()->getRegInfo();
+    DebugLoc DL = MI.getDebugLoc();
+    Register Imm = MRI.createVirtualRegister(&SP::IntRegsRegClass);
+    Register Off = MRI.createVirtualRegister(&SP::I64RegsRegClass);
+    BuildMI(*BB, MI, DL, TII.get(SP::ORri), Imm)
+        .addReg(SP::G0)
+        .addImm(MI.getOperand(3).getImm());
+    BuildMI(*BB, MI, DL, TII.get(TargetOpcode::COPY), Off).addReg(Imm);
+    BuildMI(*BB, MI, DL, TII.get(SP::ALIGNADDR), SP::G0)
+        .addReg(Off)
+        .addReg(SP::G0);
+    BuildMI(*BB, MI, DL, TII.get(SP::FALIGNADATA), MI.getOperand(0).getReg())
+        .add(MI.getOperand(1))
+        .add(MI.getOperand(2));
+    MI.eraseFromParent();
+    return BB;
+  }
+  case SP::BSHUFFLE_MASK: {
+    // bmask %mask, %g0, %g0 sets GSR.mask for the bshuffle.
+    const TargetInstrInfo &TII = *Subtarget->getInstrInfo();
+    MachineRegisterInfo &MRI = BB->getParent()->getRegInfo();
+    DebugLoc DL = MI.getDebugLoc();
+    Register Mask = MRI.createVirtualRegister(&SP::I64RegsRegClass);
+    BuildMI(*BB, MI, DL, TII.get(TargetOpcode::COPY), Mask)
+        .add(MI.getOperand(3));
+    BuildMI(*BB, MI, DL, TII.get(SP::BMASK), SP::G0)
+        .addReg(Mask)
+        .addReg(SP::G0);
+    BuildMI(*BB, MI, DL, TII.get(SP::BSHUFFLE), MI.getOperand(0).getReg())
+        .add(MI.getOperand(1))
+        .add(MI.getOperand(2));
+    MI.eraseFromParent();
+    return BB;
+  }
   case SP::SELECT_CC_Int_ICC:
   case SP::SELECT_CC_FP_ICC:
   case SP::SELECT_CC_DFP_ICC:

@@ -157,6 +157,9 @@ namespace llvm {
     SDValue LowerVISBitcast(SDValue Op) const;
     SDValue LowerVISBuildVector(SDValue Op, SelectionDAG &DAG) const;
     SDValue LowerVISExtractElt(SDValue Op, SelectionDAG &DAG) const;
+    SDValue LowerVISInsertElt(SDValue Op, SelectionDAG &DAG) const;
+    SDValue LowerVISScalarToVector(SDValue Op, SelectionDAG &DAG) const;
+    SDValue LowerVISShuffle(SDValue Op, SelectionDAG &DAG) const;
 
     SDValue LowerF128Op(SDValue Op, SelectionDAG &DAG, RTLIB::Libcall LibFunc,
                         unsigned numArgs) const;

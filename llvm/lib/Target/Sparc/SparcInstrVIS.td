@@ -93,8 +93,11 @@ def FMULD8ULX16 : VISInstFormat<0b000111001,
                   (outs DFPRegs:$rd), (ins FPRegs:$rs1, FPRegs:$rs2),
                   "fmuld8ulx16 $rs1, $rs2, $rd">;
 
+let Defs = [ASR19] in {
 def ALIGNADDR   : VISInst<0b000011000, "alignaddr", I64Regs>;
 def ALIGNADDRL  : VISInst<0b000011010, "alignaddrl", I64Regs>;
+}
+let Uses = [ASR19] in
 def FALIGNADATA : VISInst<0b001001000, "faligndata">;
 
 def FZERO       : VISInstD<0b001100000, "fzero">;
@@ -162,7 +165,9 @@ def SHUTDOWN    : VISInst0<0b010000000, "shutdown">;
 // VIS 2 Instructions.
 let Predicates = [HasVIS2] in {
 
+let Defs = [ASR19] in
 def BMASK     : VISInst<0b000011001, "bmask", I64Regs>;
+let Uses = [ASR19] in
 def BSHUFFLE  : VISInst<0b001001100, "bshuffle">;
 
 let rd = 0, rs1 = 0 in
@@ -431,6 +436,19 @@ def : Pat<(v2i32 (add v2i32:$a, v2i32:$b)), (FPADD32 $a, $b)>;
 def : Pat<(v2i32 (sub v2i32:$a, v2i32:$b)), (FPSUB32 $a, $b)>;
 } // Predicates = [HasVIS, Is64Bit]
 
+// Halves of a double register.
+foreach P = [[v4i16, v2i16], [v8i8, v4i8]] in {
+  defvar VT = P[0];
+  defvar HalfVT = P[1];
+  def : Pat<(VT (concat_vectors HalfVT:$a, HalfVT:$b)),
+            (INSERT_SUBREG (INSERT_SUBREG (VT (IMPLICIT_DEF)), $a, sub_even),
+                           $b, sub_odd)>;
+  def : Pat<(HalfVT (extract_subvector VT:$v, (iPTR 0))),
+            (EXTRACT_SUBREG $v, sub_even)>;
+  def : Pat<(HalfVT (extract_subvector VT:$v, (iPTR !srl(VT.nElem, 1)))),
+            (EXTRACT_SUBREG $v, sub_odd)>;
+}
+
 // Moves between the integer and floating-point registers.
 let Predicates = [HasVIS3] in {
 foreach VT = [v4i8, v2i16] in {
@@ -445,6 +463,39 @@ foreach VT = [v8i8, v4i16, v2i32] in {
 }
 }
 } // AddedComplexity = 10
+
+// bshuffle with the mask in an integer register, expanded to bmask and
+// bshuffle.
+def SDTSPbshuffle : SDTypeProfile<1, 3, [SDTCisVT<0, v8i8>, SDTCisVT<1, v8i8>,
+                                         SDTCisVT<2, v8i8>, SDTCisVT<3, i32>]>;
+def SPbshuffle : SDNode<"SPISD::BSHUFFLE", SDTSPbshuffle>;
+
+// faligndata with a constant byte offset, expanded to alignaddr and
+// faligndata.
+def SDTSPfaligndata : SDTypeProfile<1, 3, [SDTCisVT<0, v8i8>, SDTCisVT<1, v8i8>,
+                                           SDTCisVT<2, v8i8>, SDTCisVT<3, i32>]>;
+def SPfaligndata : SDNode<"SPISD::FALIGNDATA", SDTSPfaligndata>;
+def SDTSPfpmerge : SDTypeProfile<1, 2, [SDTCisVT<0, v8i8>, SDTCisVT<1, v4i8>,
+                                        SDTCisVT<2, v4i8>]>;
+def SPfpmerge : SDNode<"SPISD::FPMERGE", SDTSPfpmerge>;
+
+let Predicates = [HasVIS] in
+def : Pat<(SPfpmerge v4i8:$a, v4i8:$b), (FPMERGE $a, $b)>;
+
+let Predicates = [HasVIS], usesCustomInserter = 1, hasNoSchedulingInfo = 1,
+    Defs = [ASR19] in
+def FALIGNDATA_OFF
+    : Pseudo<(outs DFPRegs:$rd),
+             (ins DFPRegs:$rs1, DFPRegs:$rs2, i32imm:$off), "",
+             [(set v8i8:$rd, (SPfaligndata v8i8:$rs1, v8i8:$rs2,
+                                           (i32 timm:$off)))]>;
+
+let Predicates = [HasVIS2], usesCustomInserter = 1, hasNoSchedulingInfo = 1,
+    Defs = [ASR19] in
+def BSHUFFLE_MASK
+    : Pseudo<(outs DFPRegs:$rd),
+             (ins DFPRegs:$rs1, DFPRegs:$rs2, IntRegs:$mask), "",
+             [(set v8i8:$rd, (SPbshuffle v8i8:$rs1, v8i8:$rs2, i32:$mask))]>;
 
 // VIS3 instruction patterns.
 let Predicates = [HasVIS3] in {
