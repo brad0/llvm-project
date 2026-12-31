@@ -561,6 +561,38 @@ def : Pat<(v2i32 (saddsat v2i32:$a, v2i32:$b)), (FPADDS32 $a, $b)>;
 def : Pat<(v2i32 (ssubsat v2i32:$a, v2i32:$b)), (FPSUBS32 $a, $b)>;
 }
 
+// VIS4 arithmetic, minimum and maximum, and compares.
+let Predicates = [HasVIS4] in {
+def : Pat<(v8i8 (add v8i8:$a, v8i8:$b)), (FPADD8 $a, $b)>;
+def : Pat<(v8i8 (sub v8i8:$a, v8i8:$b)), (FPSUB8 $a, $b)>;
+def : Pat<(v8i8 (saddsat v8i8:$a, v8i8:$b)), (FPADDS8 $a, $b)>;
+def : Pat<(v8i8 (ssubsat v8i8:$a, v8i8:$b)), (FPSUBS8 $a, $b)>;
+def : Pat<(v8i8 (uaddsat v8i8:$a, v8i8:$b)), (FPADDUS8 $a, $b)>;
+def : Pat<(v8i8 (usubsat v8i8:$a, v8i8:$b)), (FPSUBUS8 $a, $b)>;
+def : Pat<(v4i16 (uaddsat v4i16:$a, v4i16:$b)), (FPADDUS16 $a, $b)>;
+def : Pat<(v4i16 (usubsat v4i16:$a, v4i16:$b)), (FPSUBUS16 $a, $b)>;
+foreach P = [[v8i8, FPMIN8, FPMAX8, FPMINU8, FPMAXU8],
+             [v4i16, FPMIN16, FPMAX16, FPMINU16, FPMAXU16]] in {
+  defvar VT = P[0];
+  def : Pat<(VT (smin VT:$a, VT:$b)), (P[1] $a, $b)>;
+  def : Pat<(VT (smax VT:$a, VT:$b)), (P[2] $a, $b)>;
+  def : Pat<(VT (umin VT:$a, VT:$b)), (P[3] $a, $b)>;
+  def : Pat<(VT (umax VT:$a, VT:$b)), (P[4] $a, $b)>;
+}
+}
+let Predicates = [HasVIS4, Is64Bit] in {
+def : Pat<(v2i32 (smin v2i32:$a, v2i32:$b)), (FPMIN32 $a, $b)>;
+def : Pat<(v2i32 (smax v2i32:$a, v2i32:$b)), (FPMAX32 $a, $b)>;
+def : Pat<(v2i32 (umin v2i32:$a, v2i32:$b)), (FPMINU32 $a, $b)>;
+def : Pat<(v2i32 (umax v2i32:$a, v2i32:$b)), (FPMAXU32 $a, $b)>;
+def : Pat<(SPvcmp v8i8:$a, v8i8:$b, SETGT), (FPCMPGT8 $a, $b)>;
+def : Pat<(SPvcmp v8i8:$a, v8i8:$b, SETLE), (FPCMPLE8 $a, $b)>;
+def : Pat<(SPvcmp v4i16:$a, v4i16:$b, SETUGT), (FPCMPUGT16 $a, $b)>;
+def : Pat<(SPvcmp v4i16:$a, v4i16:$b, SETULE), (FPCMPULE16 $a, $b)>;
+def : Pat<(SPvcmp v2i32:$a, v2i32:$b, SETUGT), (FPCMPUGT32 $a, $b)>;
+def : Pat<(SPvcmp v2i32:$a, v2i32:$b, SETULE), (FPCMPULE32 $a, $b)>;
+}
+
 // VIS3 instruction patterns.
 let Predicates = [HasVIS3] in {
 // +/-0.5 immediate.

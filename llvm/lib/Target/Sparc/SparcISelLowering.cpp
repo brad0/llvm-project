@@ -1996,6 +1996,18 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
         setTargetDAGCombine(ISD::VSELECT);
       }
     }
+    if (Subtarget->isVIS4()) {
+      setOperationAction({ISD::ADD, ISD::SUB, ISD::SADDSAT, ISD::SSUBSAT,
+                          ISD::UADDSAT, ISD::USUBSAT, ISD::SMIN, ISD::SMAX,
+                          ISD::UMIN, ISD::UMAX},
+                         MVT::v8i8, Legal);
+      setOperationAction({ISD::UADDSAT, ISD::USUBSAT, ISD::SMIN, ISD::SMAX,
+                          ISD::UMIN, ISD::UMAX},
+                         MVT::v4i16, Legal);
+      if (Subtarget->is64Bit())
+        setOperationAction({ISD::SMIN, ISD::SMAX, ISD::UMIN, ISD::UMAX},
+                           MVT::v2i32, Legal);
+    }
     setOperationAction(ISD::BITCAST, {MVT::f32, MVT::f64}, Custom);
   }
 
@@ -4376,9 +4388,9 @@ SDValue SparcTargetLowering::getVISCompare(SDValue A, SDValue B,
   EVT VT = A.getValueType();
   unsigned EltBits = VT.getScalarSizeInBits();
   // VIS has signed compares of 16-bit and 32-bit elements, VIS3B unsigned
-  // compares of bytes.
-  bool HasUnsigned = EltBits == 8;
-  bool HasSigned = EltBits != 8;
+  // compares of bytes, and VIS4 the others.
+  bool HasUnsigned = EltBits == 8 || Subtarget->isVIS4();
+  bool HasSigned = EltBits != 8 || Subtarget->isVIS4();
   if (EltBits == 8 && !Subtarget->isVIS3B())
     return SDValue();
 
