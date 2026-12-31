@@ -254,6 +254,20 @@ def RLE_LENGTH : VISInstFormat<0b000110010, (outs I64Regs:$rd),
                                (ins I64Regs:$rs2), "rle_length $rs2, $rd">;
 } // Predicates = [HasRLE]
 
+// VIS 4B intrinsic patterns for each vector type.
+multiclass VIS4BPats<string N, ValueType VT> {
+  let Predicates = [HasDICTUNP, Is64Bit] in
+  def : Pat<(VT (!cast<Intrinsic>("int_sparc_vis_dictunpack" # N)
+                     f64:$a, timm:$imm)),
+            (DICTUNPACK $a, timm:$imm)>;
+  let Predicates = [HasFPCMPSHL, Is64Bit] in
+  foreach C = ["eq", "ne", "ule", "ugt", "de", "ur"] in
+  def : Pat<(!cast<Intrinsic>("int_sparc_vis_fpcmp" # C # N # "shl")
+                VT:$a, VT:$b, timm:$imm),
+            (!cast<Instruction>("FPCMP" # !toupper(C) # N # "SHL")
+                $a, $b, timm:$imm)>;
+}
+
 // UA2007 instruction patterns.
 let Predicates = [HasUA2007] in {
 def : Pat<(f32 (any_fma f32:$rs1, f32:$rs2, f32:$add)), (FMADDS $rs1, $rs2, $add)>;
@@ -265,3 +279,8 @@ def : Pat<(f64 (fneg (any_fma f64:$rs1, f64:$rs2, f64:$add))), (FNMADDD $rs1, $r
 def : Pat<(f32 (fneg (any_fma f32:$rs1, f32:$rs2, (fneg f32:$sub)))), (FNMSUBS $rs1, $rs2, $sub)>;
 def : Pat<(f64 (fneg (any_fma f64:$rs1, f64:$rs2, (fneg f64:$sub)))), (FNMSUBD $rs1, $rs2, $sub)>;
 } // Predicates = [HasUA2007]
+
+// VIS 4B intrinsics.
+defm : VIS4BPats<"8", v8i8>;
+defm : VIS4BPats<"16", v4i16>;
+defm : VIS4BPats<"32", v2i32>;

@@ -4895,6 +4895,20 @@ SparcTargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     llvm_unreachable("Unknown custom-inserter instruction");
   case SP::ReadCycleCounter:
     return emitReadCycleCounter(MI, BB);
+  case SP::WRGSR: {
+    // wr %g0, %val, %gsr
+    const TargetInstrInfo &TII = *Subtarget->getInstrInfo();
+    MachineRegisterInfo &MRI = BB->getParent()->getRegInfo();
+    DebugLoc DL = MI.getDebugLoc();
+    Register Val = MRI.createVirtualRegister(&SP::IntRegsRegClass);
+    BuildMI(*BB, MI, DL, TII.get(TargetOpcode::COPY), Val)
+        .add(MI.getOperand(0));
+    BuildMI(*BB, MI, DL, TII.get(SP::WRASRrr), SP::ASR19)
+        .addReg(SP::G0)
+        .addReg(Val);
+    MI.eraseFromParent();
+    return BB;
+  }
   case SP::FALIGNDATA_OFF: {
     // alignaddr %off, %g0, %g0 sets GSR.align for the faligndata.
     const TargetInstrInfo &TII = *Subtarget->getInstrInfo();

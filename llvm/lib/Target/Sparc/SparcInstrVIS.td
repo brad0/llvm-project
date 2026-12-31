@@ -63,9 +63,12 @@ def FPSUB16S    : VISInst<0b001010101, "fpsub16s", FPRegs>;
 def FPSUB32     : VISInst<0b001010110, "fpsub32">;
 def FPSUB32S    : VISInst<0b001010111, "fpsub32s", FPRegs>;
 
-def FPACK16     : VISInst2<0b000111011, "fpack16">;
+let rs1 = 0, Uses = [ASR19] in
+def FPACK16     : VISInstFormat<0b000111011, (outs FPRegs:$rd),
+                  (ins DFPRegs:$rs2), "fpack16 $rs2, $rd">;
+let Uses = [ASR19] in
 def FPACK32     : VISInst <0b000111010, "fpack32">;
-let rs1 = 0 in
+let rs1 = 0, Uses = [ASR19] in
 def FPACKFIX    : VISInstFormat<0b000111101,
                   (outs FPRegs:$rd), (ins DFPRegs:$rs2), "fpackfix $rs2, $rd">;
 let rs1 = 0 in
@@ -144,14 +147,22 @@ def FCMPEQ16    : VISInstID<0b000101010,  "fcmpeq16">;
 def FCMPEQ32    : VISInstID<0b000101110,  "fcmpeq32">;
 
 
+// These also set the condition codes, as subcc does.
+let Defs = [ICC] in {
 def EDGE8       : VISInst<0b000000000,  "edge8",   I64Regs>;
 def EDGE8L      : VISInst<0b000000010,  "edge8l",  I64Regs>;
 def EDGE16      : VISInst<0b000000100,  "edge16",  I64Regs>;
 def EDGE16L     : VISInst<0b000000110,  "edge16l", I64Regs>;
 def EDGE32      : VISInst<0b000001000,  "edge32",  I64Regs>;
 def EDGE32L     : VISInst<0b000001010,  "edge32l", I64Regs>;
+}
 
 def PDIST       : VISInst<0b000111110, "pdist">;
+// pdist adds to rd.
+let isCodeGenOnly = 1, Constraints = "$acc = $rd" in
+def PDISTacc    : VISInstFormat<0b000111110, (outs DFPRegs:$rd),
+                  (ins DFPRegs:$rs1, DFPRegs:$rs2, DFPRegs:$acc),
+                  "pdist $rs1, $rs2, $rd">;
 
 def ARRAY8      : VISInst<0b000010000, "array8",  I64Regs>;
 def ARRAY16     : VISInst<0b000010010, "array16", I64Regs>;
@@ -650,3 +661,106 @@ def : Pat<(f64 (fmul (fsub f64:$rs1, f64:$rs2), fpimmhalf)), (FHSUBD $rs1, $rs2)
 def : Pat<(f32 (fmul (fadd f32:$rs1, f32:$rs2), fpnegimmhalf)), (FNHADDS $rs1, $rs2)>;
 def : Pat<(f64 (fmul (fadd f64:$rs1, f64:$rs2), fpnegimmhalf)), (FNHADDD $rs1, $rs2)>;
 } // Predicates = [HasVIS3]
+
+// Intrinsics.
+let Predicates = [HasVIS, Is64Bit] in {
+let usesCustomInserter = 1, hasNoSchedulingInfo = 1, Defs = [ASR19],
+    hasSideEffects = 1 in
+def WRGSR : Pseudo<(outs), (ins I64Regs:$val), "",
+                   [(int_sparc_vis_write_gsr i64:$val)]>;
+def : Pat<(i64 (int_sparc_vis_read_gsr)), (RDASR ASR19)>;
+
+def : Pat<(int_sparc_vis_alignaddr iPTR:$p, i64:$o), (ALIGNADDR $p, $o)>;
+def : Pat<(int_sparc_vis_alignaddrl iPTR:$p, i64:$o), (ALIGNADDRL $p, $o)>;
+
+foreach N = ["8", "8l", "16", "16l", "32", "32l"] in
+def : Pat<(!cast<Intrinsic>("int_sparc_vis_edge" # N) iPTR:$a, iPTR:$b),
+          (!cast<Instruction>("EDGE" # !toupper(N)) $a, $b)>;
+foreach N = ["8", "16", "32"] in
+def : Pat<(!cast<Intrinsic>("int_sparc_vis_array" # N) i64:$a, i64:$b),
+          (!cast<Instruction>("ARRAY" # N) $a, $b)>;
+foreach C = ["le", "ne", "gt", "eq"] in {
+  def : Pat<(!cast<Intrinsic>("int_sparc_vis_fcmp" # C # "16") v4i16:$a, v4i16:$b),
+            (!cast<Instruction>("FCMP" # !toupper(C) # "16") $a, $b)>;
+  def : Pat<(!cast<Intrinsic>("int_sparc_vis_fcmp" # C # "32") v2i32:$a, v2i32:$b),
+            (!cast<Instruction>("FCMP" # !toupper(C) # "32") $a, $b)>;
+}
+}
+
+let Predicates = [HasVIS] in {
+def : Pat<(v8i8 (int_sparc_vis_faligndata v8i8:$a, v8i8:$b)),
+          (FALIGNADATA $a, $b)>;
+def : Pat<(v4i8 (int_sparc_vis_fpack16 v4i16:$a)), (FPACK16 $a)>;
+def : Pat<(v8i8 (int_sparc_vis_fpack32 v2i32:$a, v8i8:$b)), (FPACK32 $a, $b)>;
+def : Pat<(v2i16 (int_sparc_vis_fpackfix v2i32:$a)), (FPACKFIX $a)>;
+def : Pat<(v4i16 (int_sparc_vis_fmul8x16 v4i8:$a, v4i16:$b)),
+          (FMUL8X16 $a, $b)>;
+def : Pat<(v4i16 (int_sparc_vis_fmul8x16au v4i8:$a, v2i16:$b)),
+          (FMUL8X16AU $a, $b)>;
+def : Pat<(v4i16 (int_sparc_vis_fmul8x16al v4i8:$a, v2i16:$b)),
+          (FMUL8X16AL $a, $b)>;
+def : Pat<(v4i16 (int_sparc_vis_fmul8sux16 v8i8:$a, v4i16:$b)),
+          (FMUL8SUX16 $a, $b)>;
+def : Pat<(v4i16 (int_sparc_vis_fmul8ulx16 v8i8:$a, v4i16:$b)),
+          (FMUL8ULX16 $a, $b)>;
+def : Pat<(v2i32 (int_sparc_vis_fmuld8sux16 v4i8:$a, v2i16:$b)),
+          (FMULD8SUX16 $a, $b)>;
+def : Pat<(v2i32 (int_sparc_vis_fmuld8ulx16 v4i8:$a, v2i16:$b)),
+          (FMULD8ULX16 $a, $b)>;
+def : Pat<(f64 (int_sparc_vis_pdist v8i8:$a, v8i8:$b, f64:$acc)),
+          (PDISTacc $a, $b, $acc)>;
+}
+
+let Predicates = [HasVIS2, Is64Bit] in {
+def : Pat<(int_sparc_vis_bmask i64:$a, i64:$b), (BMASK $a, $b)>;
+foreach N = ["8n", "8ln", "16n", "16ln", "32n", "32ln"] in
+def : Pat<(!cast<Intrinsic>("int_sparc_vis_edge" # N) iPTR:$a, iPTR:$b),
+          (!cast<Instruction>("EDGE" # !toupper(N)) $a, $b)>;
+}
+let Predicates = [HasVIS2] in
+def : Pat<(v8i8 (int_sparc_vis_bshuffle v8i8:$a, v8i8:$b)), (BSHUFFLE $a, $b)>;
+
+let Predicates = [HasVIS3] in {
+def : Pat<(v4i16 (int_sparc_vis_fchksm16 v4i16:$a, v4i16:$b)),
+          (FCHKSM16 $a, $b)>;
+def : Pat<(v4i16 (int_sparc_vis_fmean16 v4i16:$a, v4i16:$b)), (FMEAN16 $a, $b)>;
+foreach S = ["sll", "slas", "srl", "sra"] in {
+  def : Pat<(v4i16 (!cast<Intrinsic>("int_sparc_vis_f" # S # "16")
+                        v4i16:$a, v4i16:$b)),
+            (!cast<Instruction>("F" # !toupper(S) # "16") $a, $b)>;
+  def : Pat<(v2i32 (!cast<Intrinsic>("int_sparc_vis_f" # S # "32")
+                        v2i32:$a, v2i32:$b)),
+            (!cast<Instruction>("F" # !toupper(S) # "32") $a, $b)>;
+}
+def : Pat<(f32 (int_sparc_vis_fhadds f32:$a, f32:$b)), (FHADDS $a, $b)>;
+def : Pat<(f64 (int_sparc_vis_fhaddd f64:$a, f64:$b)), (FHADDD $a, $b)>;
+def : Pat<(f32 (int_sparc_vis_fhsubs f32:$a, f32:$b)), (FHSUBS $a, $b)>;
+def : Pat<(f64 (int_sparc_vis_fhsubd f64:$a, f64:$b)), (FHSUBD $a, $b)>;
+def : Pat<(f32 (int_sparc_vis_fnhadds f32:$a, f32:$b)), (FNHADDS $a, $b)>;
+def : Pat<(f64 (int_sparc_vis_fnhaddd f64:$a, f64:$b)), (FNHADDD $a, $b)>;
+}
+let Predicates = [HasVIS3, Is64Bit] in {
+foreach N = ["8", "16", "32"] in
+def : Pat<(!cast<Intrinsic>("int_sparc_vis_cmask" # N) i64:$m),
+          (!cast<Instruction>("CMASK" # N) $m)>;
+def : Pat<(int_sparc_vis_pdistn v8i8:$a, v8i8:$b), (PDISTN $a, $b)>;
+def : Pat<(int_sparc_vis_umulxhi i64:$a, i64:$b), (UMULXHI $a, $b)>;
+def : Pat<(int_sparc_vis_xmulx i64:$a, i64:$b), (XMULX $a, $b)>;
+def : Pat<(int_sparc_vis_xmulxhi i64:$a, i64:$b), (XMULXHI $a, $b)>;
+}
+
+let Predicates = [HasVIS3B, Is64Bit] in {
+def : Pat<(int_sparc_vis_fucmple8 v8i8:$a, v8i8:$b), (FPCMPULE8 $a, $b)>;
+def : Pat<(int_sparc_vis_fucmpne8 v8i8:$a, v8i8:$b), (FPCMPUNE8 $a, $b)>;
+def : Pat<(int_sparc_vis_fucmpgt8 v8i8:$a, v8i8:$b), (FPCMPUGT8 $a, $b)>;
+def : Pat<(int_sparc_vis_fucmpeq8 v8i8:$a, v8i8:$b), (FPCMPUEQ8 $a, $b)>;
+}
+
+let Predicates = [HasVIS4, Is64Bit] in {
+def : Pat<(int_sparc_vis_fpcmple8 v8i8:$a, v8i8:$b), (FPCMPLE8 $a, $b)>;
+def : Pat<(int_sparc_vis_fpcmpgt8 v8i8:$a, v8i8:$b), (FPCMPGT8 $a, $b)>;
+def : Pat<(int_sparc_vis_fpcmpule16 v4i16:$a, v4i16:$b), (FPCMPULE16 $a, $b)>;
+def : Pat<(int_sparc_vis_fpcmpugt16 v4i16:$a, v4i16:$b), (FPCMPUGT16 $a, $b)>;
+def : Pat<(int_sparc_vis_fpcmpule32 v2i32:$a, v2i32:$b), (FPCMPULE32 $a, $b)>;
+def : Pat<(int_sparc_vis_fpcmpugt32 v2i32:$a, v2i32:$b), (FPCMPUGT32 $a, $b)>;
+}

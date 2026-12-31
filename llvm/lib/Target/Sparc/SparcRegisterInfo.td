@@ -409,9 +409,8 @@ def DFPRegsMul8 : RegisterClass<"SP", [f64], 64,
   let CoerceFromRegClass = FPRegs;
 }
 // The fpcmp*shl instructions only encode %f48-%f62 for their rs2 operand.
-def DFPRegsHigh8 : RegisterClass<"SP", [f64], 64, (sequence "D%u", 24, 31)> {
-  let isAllocatable = 0;
-}
+def DFPRegsHigh8 : RegisterClass<"SP", [f64, v8i8, v4i16, v2i32], 64,
+                                 (sequence "D%u", 24, 31)>;
 
 // The Low?FPRegs classes are used only for inline-asm constraints.
 def LowDFPRegs : RegisterClass<"SP", [f64], 64, (sequence "D%u", 0, 15)>;

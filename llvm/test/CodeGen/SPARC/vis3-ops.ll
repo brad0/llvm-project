@@ -558,9 +558,9 @@ define <4 x i16> @sgt_v4i16(<4 x i16> %a, <4 x i16> %b) nounwind {
 ; VIS3-LABEL: sgt_v4i16:
 ; VIS3:       ! %bb.0:
 ; VIS3-NEXT:    fcmpgt16 %f0, %f2, %o0
+; VIS3-NEXT:    cmask16 %o0
 ; VIS3-NEXT:    fzero %f0
 ; VIS3-NEXT:    fone %f2
-; VIS3-NEXT:    cmask16 %o0
 ; VIS3-NEXT:    bshuffle %f2, %f0, %f0
 ; VIS3-NEXT:    retl
 ; VIS3-NEXT:    nop
@@ -801,9 +801,9 @@ define <2 x i32> @ne_v2i32(<2 x i32> %a, <2 x i32> %b) nounwind {
 ; VIS3-LABEL: ne_v2i32:
 ; VIS3:       ! %bb.0:
 ; VIS3-NEXT:    fcmpne32 %f0, %f2, %o0
+; VIS3-NEXT:    cmask32 %o0
 ; VIS3-NEXT:    fzero %f0
 ; VIS3-NEXT:    fone %f2
-; VIS3-NEXT:    cmask32 %o0
 ; VIS3-NEXT:    bshuffle %f2, %f0, %f0
 ; VIS3-NEXT:    retl
 ; VIS3-NEXT:    nop
@@ -1064,9 +1064,9 @@ define <8 x i8> @eq_v8i8(<8 x i8> %a, <8 x i8> %b) nounwind {
 ; VIS3-LABEL: eq_v8i8:
 ; VIS3:       ! %bb.0:
 ; VIS3-NEXT:    fpcmpueq8 %f0, %f2, %o0
+; VIS3-NEXT:    cmask8 %o0
 ; VIS3-NEXT:    fzero %f0
 ; VIS3-NEXT:    fone %f2
-; VIS3-NEXT:    cmask8 %o0
 ; VIS3-NEXT:    bshuffle %f2, %f0, %f0
 ; VIS3-NEXT:    retl
 ; VIS3-NEXT:    nop

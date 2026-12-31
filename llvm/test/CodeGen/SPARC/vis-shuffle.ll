@@ -422,9 +422,9 @@ define <2 x i16> @swap_v2i16(<2 x i16> %a) nounwind {
 ;
 ; VIS2-LABEL: swap_v2i16:
 ; VIS2:       ! %bb.0:
-; VIS2-NEXT:    fmovs %f1, %f0
 ; VIS2-NEXT:    sethi 573504, %o0
 ; VIS2-NEXT:    bmask %o0, %g0, %g0
+; VIS2-NEXT:    fmovs %f1, %f0
 ; VIS2-NEXT:    bshuffle %f0, %f0, %f0
 ; VIS2-NEXT:    ! kill: def $f0 killed $f0 killed $d0
 ; VIS2-NEXT:    retl
@@ -432,9 +432,9 @@ define <2 x i16> @swap_v2i16(<2 x i16> %a) nounwind {
 ;
 ; VIS3-LABEL: swap_v2i16:
 ; VIS3:       ! %bb.0:
-; VIS3-NEXT:    fmovs %f1, %f0
 ; VIS3-NEXT:    sethi 573504, %o0
 ; VIS3-NEXT:    bmask %o0, %g0, %g0
+; VIS3-NEXT:    fmovs %f1, %f0
 ; VIS3-NEXT:    bshuffle %f0, %f0, %f0
 ; VIS3-NEXT:    ! kill: def $f0 killed $f0 killed $d0
 ; VIS3-NEXT:    retl
@@ -445,9 +445,9 @@ define <2 x i16> @swap_v2i16(<2 x i16> %a) nounwind {
 ; V8-VIS2-NEXT:    add %sp, -96, %sp
 ; V8-VIS2-NEXT:    st %o0, [%sp+92]
 ; V8-VIS2-NEXT:    ld [%sp+92], %f0
-; V8-VIS2-NEXT:    fmovs %f0, %f1
 ; V8-VIS2-NEXT:    sethi 573504, %o0
 ; V8-VIS2-NEXT:    bmask %o0, %g0, %g0
+; V8-VIS2-NEXT:    fmovs %f0, %f1
 ; V8-VIS2-NEXT:    bshuffle %f0, %f0, %f0
 ; V8-VIS2-NEXT:    ! kill: def $f0 killed $f0 killed $d0
 ; V8-VIS2-NEXT:    retl
@@ -485,9 +485,9 @@ define <4 x i8> @shuffle_v4i8(<4 x i8> %a, <4 x i8> %b) nounwind {
 ;
 ; VIS2-LABEL: shuffle_v4i8:
 ; VIS2:       ! %bb.0:
-; VIS2-NEXT:    ! kill: def $f3 killed $f3 def $d1
 ; VIS2-NEXT:    sethi 117056, %o0
 ; VIS2-NEXT:    bmask %o0, %g0, %g0
+; VIS2-NEXT:    ! kill: def $f3 killed $f3 def $d1
 ; VIS2-NEXT:    fmovs %f1, %f2
 ; VIS2-NEXT:    bshuffle %f2, %f2, %f0
 ; VIS2-NEXT:    ! kill: def $f0 killed $f0 killed $d0
@@ -496,9 +496,9 @@ define <4 x i8> @shuffle_v4i8(<4 x i8> %a, <4 x i8> %b) nounwind {
 ;
 ; VIS3-LABEL: shuffle_v4i8:
 ; VIS3:       ! %bb.0:
-; VIS3-NEXT:    ! kill: def $f3 killed $f3 def $d1
 ; VIS3-NEXT:    sethi 117056, %o0
 ; VIS3-NEXT:    bmask %o0, %g0, %g0
+; VIS3-NEXT:    ! kill: def $f3 killed $f3 def $d1
 ; VIS3-NEXT:    fmovs %f1, %f2
 ; VIS3-NEXT:    bshuffle %f2, %f2, %f0
 ; VIS3-NEXT:    ! kill: def $f0 killed $f0 killed $d0
