@@ -33,6 +33,24 @@
 // VIS3: "-target-feature" "+vis3"
 // NO-VIS3: "-target-feature" "-vis3"
 
+// RUN: %clang --target=sparc -mvis3b %s -### 2>&1 | FileCheck -check-prefix=VIS3B %s
+// RUN: %clang --target=sparc -mno-vis3b %s -### 2>&1 | FileCheck -check-prefix=NO-VIS3B %s
+// VIS3B: "-target-feature" "+vis3b"
+// NO-VIS3B: "-target-feature" "-vis3b"
+
+// RUN: %clang --target=sparc -mvis4 %s -### 2>&1 | FileCheck -check-prefix=VIS4 %s
+// RUN: %clang --target=sparc -mno-vis4 %s -### 2>&1 | FileCheck -check-prefix=NO-VIS4 %s
+// VIS4: "-target-feature" "+vis4"
+// NO-VIS4: "-target-feature" "-vis4"
+
+// RUN: %clang --target=sparc -mvis4b %s -### 2>&1 | FileCheck -check-prefix=VIS4B %s
+// RUN: %clang --target=sparc -mno-vis4b %s -### 2>&1 | FileCheck -check-prefix=NO-VIS4B %s
+// VIS4B: "-target-feature" "+vis4"
+// VIS4B: "-target-feature" "+dictunp"
+// VIS4B: "-target-feature" "+fpcmpshl"
+// NO-VIS4B: "-target-feature" "-dictunp"
+// NO-VIS4B: "-target-feature" "-fpcmpshl"
+
 // RUN: %clang --target=sparc -mhard-quad-float %s -### 2>&1 | FileCheck -check-prefix=HARD-QUAD-FLOAT %s
 // RUN: %clang --target=sparc -msoft-quad-float %s -### 2>&1 | FileCheck -check-prefix=SOFT-QUAD-FLOAT %s
 // HARD-QUAD-FLOAT: "-target-feature" "+hard-quad-float"

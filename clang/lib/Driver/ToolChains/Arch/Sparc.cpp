@@ -51,6 +51,32 @@ static void getSparcVISFeatures(const llvm::Triple &Triple, const ArgList &Args,
     else
       Features.push_back("-vis3");
   }
+
+  if (Arg *A = Args.getLastArg(options::OPT_mvis3b, options::OPT_mno_vis3b)) {
+    if (A->getOption().matches(options::OPT_mvis3b))
+      Features.push_back("+vis3b");
+    else
+      Features.push_back("-vis3b");
+  }
+
+  if (Arg *A = Args.getLastArg(options::OPT_mvis4, options::OPT_mno_vis4)) {
+    if (A->getOption().matches(options::OPT_mvis4))
+      Features.push_back("+vis4");
+    else
+      Features.push_back("-vis4");
+  }
+
+  // VIS 4B is dictunp and fpcmpshl.
+  if (Arg *A = Args.getLastArg(options::OPT_mvis4b, options::OPT_mno_vis4b)) {
+    if (A->getOption().matches(options::OPT_mvis4b)) {
+      Features.push_back("+vis4");
+      Features.push_back("+dictunp");
+      Features.push_back("+fpcmpshl");
+    } else {
+      Features.push_back("-dictunp");
+      Features.push_back("-fpcmpshl");
+    }
+  }
 }
 
 // Add +v8plus from -mv8plus or the OS default.
@@ -103,13 +129,13 @@ const char *sparc::getSparcAsmModeForCPU(StringRef Name, const ArgList &Args,
 
   bool Is64Bit = Triple.isSPARC64();
   if (Is64Bit || Has("v9")) {
-    if (Has("osa2017"))
+    if (Has("osa2017") || Has("dictunp") || Has("fpcmpshl"))
       return "-Asparc6";
-    if (Has("osa2015"))
+    if (Has("osa2015") || Has("vis4"))
       return "-Asparc5";
     if (Has("osa2011") || Has("crypto"))
       return "-Asparc4";
-    if (Has("vis3") || Has("ua2007"))
+    if (Has("vis3") || Has("vis3b") || Has("ua2007"))
       return Is64Bit ? "-Av9d" : "-Av8plusd";
     if (Has("vis2"))
       return Is64Bit ? "-Av9b" : "-Av8plusb";

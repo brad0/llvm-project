@@ -78,6 +78,14 @@ TEST(SparcTargetParser, DefaultFeatures) {
   EXPECT_TRUE(M8->lookup("subxc"));
   EXPECT_TRUE(M8->lookup("ima"));
   EXPECT_FALSE(M8->lookup("fjfmau"));
+  EXPECT_TRUE(M8->lookup("vis3b"));
+
+  std::optional<StringMap<bool>> Niagara7 =
+      Sparc::getSparcDefaultTargetFeatures("niagara7");
+  ASSERT_TRUE(Niagara7.has_value());
+  EXPECT_TRUE(Niagara7->lookup("vis4"));
+  EXPECT_TRUE(Niagara7->lookup("vis3b"));
+  EXPECT_FALSE(Niagara7->lookup("dictunp"));
 
   std::optional<StringMap<bool>> Leon3 =
       Sparc::getSparcDefaultTargetFeatures("leon3");

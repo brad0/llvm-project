@@ -7559,6 +7559,12 @@ def mvis2 : Flag<["-"], "mvis2">, Group<m_sparc_Features_Group>;
 def mno_vis2 : Flag<["-"], "mno-vis2">, Group<m_sparc_Features_Group>;
 def mvis3 : Flag<["-"], "mvis3">, Group<m_sparc_Features_Group>;
 def mno_vis3 : Flag<["-"], "mno-vis3">, Group<m_sparc_Features_Group>;
+def mvis3b : Flag<["-"], "mvis3b">, Group<m_sparc_Features_Group>;
+def mno_vis3b : Flag<["-"], "mno-vis3b">, Group<m_sparc_Features_Group>;
+def mvis4 : Flag<["-"], "mvis4">, Group<m_sparc_Features_Group>;
+def mno_vis4 : Flag<["-"], "mno-vis4">, Group<m_sparc_Features_Group>;
+def mvis4b : Flag<["-"], "mvis4b">, Group<m_sparc_Features_Group>;
+def mno_vis4b : Flag<["-"], "mno-vis4b">, Group<m_sparc_Features_Group>;
 def mhard_quad_float : Flag<["-"], "mhard-quad-float">, Group<m_sparc_Features_Group>;
 def msoft_quad_float : Flag<["-"], "msoft-quad-float">, Group<m_sparc_Features_Group>;
 def mv8plus : Flag<["-"], "mv8plus">, Group<m_sparc_Features_Group>,
