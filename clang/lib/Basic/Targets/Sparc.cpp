@@ -98,6 +98,12 @@ bool SparcTargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
       HasVIS2 = true;
     else if (Feature == "+vis3")
       HasVIS3 = true;
+    else if (Feature == "+vis4")
+      HasVIS4 = true;
+    else if (Feature == "+dictunp")
+      HasDICTUNP = true;
+    else if (Feature == "+fpcmpshl")
+      HasFPCMPSHL = true;
   }
   return true;
 }
@@ -119,8 +125,15 @@ void SparcTargetInfo::getTargetDefines(const LangOptions &Opts,
   if (SoftFloat)
     Builder.defineMacro("_SOFT_FLOAT");
 
-  // As with GCC, give the VIS version, but not without an FPU.
-  StringRef VIS = HasVIS3 ? "0x300" : HasVIS2 ? "0x200" : HasVIS ? "0x100" : "";
+  // As with GCC, give the VIS version, but not without an FPU. VIS 4B is
+  // dictunp and fpcmpshl.
+  bool HasVIS4B = HasVIS4 && HasDICTUNP && HasFPCMPSHL;
+  StringRef VIS = HasVIS4B ? "0x410"
+                  : HasVIS4 ? "0x400"
+                  : HasVIS3 ? "0x300"
+                  : HasVIS2 ? "0x200"
+                  : HasVIS  ? "0x100"
+                            : "";
   if (!SoftFloat && !VIS.empty()) {
     Builder.defineMacro("__VIS__", VIS);
     Builder.defineMacro("__VIS", VIS);

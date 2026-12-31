@@ -5023,6 +5023,31 @@
 // CHECK_SPARC_VIS_300: #define __VIS 0x300
 // CHECK_SPARC_VIS_300: #define __VIS__ 0x300
 
+// RUN: %clang -mcpu=niagara7 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_400
+// RUN: %clang -mcpu=v9 -mvis4 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_400
+// RUN: %clang -mcpu=m8 -mno-vis4b -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_400
+// CHECK_SPARC_VIS_400: #define __VIS 0x400
+// CHECK_SPARC_VIS_400: #define __VIS__ 0x400
+
+// RUN: %clang -mcpu=m8 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_410
+// RUN: %clang -mcpu=v9 -mvis4b -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_410
+// CHECK_SPARC_VIS_410: #define __VIS 0x410
+// CHECK_SPARC_VIS_410: #define __VIS__ 0x410
+
+// RUN: %clang -mcpu=niagara7 -mno-vis3 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_200
+
 // As in the backend, a VIS version implies the earlier ones, and turning off
 // a VIS version also turns off the later ones.
 // RUN: %clang -mcpu=v9 -mvis3 -E -dM %s -o - 2>&1 \
