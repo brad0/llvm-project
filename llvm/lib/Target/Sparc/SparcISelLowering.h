@@ -160,6 +160,12 @@ namespace llvm {
     SDValue LowerVISInsertElt(SDValue Op, SelectionDAG &DAG) const;
     SDValue LowerVISScalarToVector(SDValue Op, SelectionDAG &DAG) const;
     SDValue LowerVISShuffle(SDValue Op, SelectionDAG &DAG) const;
+    SDValue getVISCompare(SDValue A, SDValue B, ISD::CondCode CC,
+                          const SDLoc &DL, SelectionDAG &DAG) const;
+    SDValue LowerVISSetCC(SDValue Op, SelectionDAG &DAG) const;
+    SDValue LowerVISVSelect(SDValue Op, SelectionDAG &DAG) const;
+    SDValue LowerVISZeroExtend(SDValue Op, SelectionDAG &DAG) const;
+    SDValue PerformVISShlCombine(SDNode *N, DAGCombinerInfo &DCI) const;
 
     SDValue LowerF128Op(SDValue Op, SelectionDAG &DAG, RTLIB::Libcall LibFunc,
                         unsigned numArgs) const;

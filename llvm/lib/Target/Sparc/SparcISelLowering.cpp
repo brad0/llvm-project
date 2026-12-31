@@ -1977,6 +1977,25 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
     setOperationAction({ISD::ADD, ISD::SUB}, {MVT::v4i16, MVT::v2i16}, Legal);
     if (Subtarget->is64Bit())
       setOperationAction({ISD::ADD, ISD::SUB}, MVT::v2i32, Legal);
+    // A v4i8 zero-extended to v4i16 is an fpmerge with zeros.
+    setOperationAction(ISD::ZERO_EXTEND, MVT::v4i16, Custom);
+    setTargetDAGCombine(ISD::SHL);
+    // A partitioned compare gives one bit per element.
+    setBooleanVectorContents(ZeroOrNegativeOneBooleanContent);
+    if (Subtarget->isVIS3()) {
+      setOperationAction({ISD::SHL, ISD::SRL, ISD::SRA, ISD::SADDSAT,
+                          ISD::SSUBSAT},
+                         MVT::v4i16, Legal);
+      setOperationAction({ISD::SADDSAT, ISD::SSUBSAT}, MVT::v2i16, Legal);
+      if (Subtarget->is64Bit()) {
+        setOperationAction({ISD::SHL, ISD::SRL, ISD::SRA, ISD::SADDSAT,
+                            ISD::SSUBSAT},
+                           MVT::v2i32, Legal);
+        setOperationAction({ISD::SETCC, ISD::VSELECT},
+                           {MVT::v8i8, MVT::v4i16, MVT::v2i32}, Custom);
+        setTargetDAGCombine(ISD::VSELECT);
+      }
+    }
     setOperationAction(ISD::BITCAST, {MVT::f32, MVT::f64}, Custom);
   }
 
@@ -4349,6 +4368,105 @@ SDValue SparcTargetLowering::LowerVISShuffle(SDValue Op,
                      DAG.getVectorIdxConstant(0, DL));
 }
 
+// Return a partitioned compare of A and B for CC, one bit per element, or an
+// empty value if there is none.
+SDValue SparcTargetLowering::getVISCompare(SDValue A, SDValue B,
+                                           ISD::CondCode CC, const SDLoc &DL,
+                                           SelectionDAG &DAG) const {
+  EVT VT = A.getValueType();
+  unsigned EltBits = VT.getScalarSizeInBits();
+  // VIS has signed compares of 16-bit and 32-bit elements, VIS3B unsigned
+  // compares of bytes.
+  bool HasUnsigned = EltBits == 8;
+  bool HasSigned = EltBits != 8;
+  if (EltBits == 8 && !Subtarget->isVIS3B())
+    return SDValue();
+
+  if (CC == ISD::SETLT || CC == ISD::SETGE || CC == ISD::SETULT ||
+      CC == ISD::SETUGE) {
+    std::swap(A, B);
+    CC = ISD::getSetCCSwappedOperands(CC);
+  }
+
+  // Without a compare of the right signedness, flip the sign bits.
+  bool Unsigned = ISD::isUnsignedIntSetCC(CC);
+  if ((Unsigned && !HasUnsigned) || (ISD::isSignedIntSetCC(CC) && !HasSigned)) {
+    SDValue Sign = DAG.getConstant(
+        APInt::getSignMask(EltBits), DL, VT);
+    A = DAG.getNode(ISD::XOR, DL, VT, A, Sign);
+    B = DAG.getNode(ISD::XOR, DL, VT, B, Sign);
+    CC = Unsigned ? (CC == ISD::SETUGT ? ISD::SETGT : ISD::SETLE)
+                  : (CC == ISD::SETGT ? ISD::SETUGT : ISD::SETULE);
+  }
+
+  switch (CC) {
+  case ISD::SETEQ:
+  case ISD::SETNE:
+  case ISD::SETGT:
+  case ISD::SETLE:
+  case ISD::SETUGT:
+  case ISD::SETULE:
+    break;
+  default:
+    return SDValue();
+  }
+  return DAG.getNode(SPISD::VCMP, DL, MVT::i64, A, B, DAG.getCondCode(CC));
+}
+
+// Select the elements of T where Mask has a bit set, else those of F.
+static SDValue getVISCmaskSelect(SDValue Mask, SDValue T, SDValue F,
+                                 const SDLoc &DL, SelectionDAG &DAG) {
+  EVT VT = T.getValueType();
+  unsigned Opc = VT.getScalarSizeInBits() == 8    ? SPISD::CMASK8_BSHUFFLE
+                 : VT.getScalarSizeInBits() == 16 ? SPISD::CMASK16_BSHUFFLE
+                                                  : SPISD::CMASK32_BSHUFFLE;
+  SDValue Res = DAG.getNode(Opc, DL, MVT::v8i8, Mask,
+                            DAG.getBitcast(MVT::v8i8, T),
+                            DAG.getBitcast(MVT::v8i8, F));
+  return DAG.getBitcast(VT, Res);
+}
+
+SDValue SparcTargetLowering::LowerVISSetCC(SDValue Op,
+                                           SelectionDAG &DAG) const {
+  SDLoc DL(Op);
+  EVT VT = Op.getValueType();
+  SDValue Mask =
+      getVISCompare(Op.getOperand(0), Op.getOperand(1),
+                    cast<CondCodeSDNode>(Op.getOperand(2))->get(), DL, DAG);
+  if (!Mask)
+    return SDValue();
+  return getVISCmaskSelect(Mask, DAG.getAllOnesConstant(DL, VT),
+                           DAG.getConstant(0, DL, VT), DL, DAG);
+}
+
+// Fold a select on a compare into the compare and a select by its bits.
+SDValue SparcTargetLowering::LowerVISVSelect(SDValue Op,
+                                             SelectionDAG &DAG) const {
+  SDValue Cond = Op.getOperand(0);
+  if (Cond.getOpcode() != ISD::SETCC ||
+      Cond.getOperand(0).getValueType() != Op.getValueType())
+    return SDValue();
+  SDLoc DL(Op);
+  SDValue Mask =
+      getVISCompare(Cond.getOperand(0), Cond.getOperand(1),
+                    cast<CondCodeSDNode>(Cond.getOperand(2))->get(), DL, DAG);
+  if (!Mask)
+    return SDValue();
+  return getVISCmaskSelect(Mask, Op.getOperand(1), Op.getOperand(2), DL, DAG);
+}
+
+// Zero-extend a v4i8 to v4i16 by merging its bytes with zeros.
+SDValue SparcTargetLowering::LowerVISZeroExtend(SDValue Op,
+                                                SelectionDAG &DAG) const {
+  SDValue Src = Op.getOperand(0);
+  if (Src.getValueType() != MVT::v4i8)
+    return SDValue();
+  SDLoc DL(Op);
+  SDValue Res = DAG.getNode(SPISD::FPMERGE, DL, MVT::v8i8,
+                            DAG.getConstant(0, DL, MVT::v4i8), Src);
+  return DAG.getBitcast(MVT::v4i16, Res);
+}
+
 // With VIS3 move the vector to an integer register and shift the element
 // down. Expand the rest.
 SDValue SparcTargetLowering::LowerVISExtractElt(SDValue Op,
@@ -4393,6 +4511,12 @@ LowerOperation(SDValue Op, SelectionDAG &DAG) const {
     return LowerVISScalarToVector(Op, DAG);
   case ISD::VECTOR_SHUFFLE:
     return LowerVISShuffle(Op, DAG);
+  case ISD::SETCC:
+    return LowerVISSetCC(Op, DAG);
+  case ISD::VSELECT:
+    return LowerVISVSelect(Op, DAG);
+  case ISD::ZERO_EXTEND:
+    return LowerVISZeroExtend(Op, DAG);
 
   case ISD::RETURNADDR:         return LowerRETURNADDR(Op, DAG, *this,
                                                        Subtarget);
@@ -4676,6 +4800,20 @@ performSoftF128CompareCombine(SDNode *N, TargetLowering::DAGCombinerInfo &DCI,
   return SDValue();
 }
 
+// A v4i8 zero-extended to v4i16 and shifted left by 4 is an fexpand.
+SDValue SparcTargetLowering::PerformVISShlCombine(SDNode *N,
+                                                  DAGCombinerInfo &DCI) const {
+  SDValue Src = N->getOperand(0);
+  APInt Amt;
+  if (N->getValueType(0) != MVT::v4i16 ||
+      Src.getOpcode() != ISD::ZERO_EXTEND ||
+      Src.getOperand(0).getValueType() != MVT::v4i8 ||
+      !ISD::isConstantSplatVector(N->getOperand(1), Amt) || Amt != 4)
+    return SDValue();
+  return DCI.DAG.getNode(SPISD::FEXPAND, SDLoc(N), MVT::v4i16,
+                         Src.getOperand(0));
+}
+
 SDValue SparcTargetLowering::PerformDAGCombine(SDNode *N,
                                                DAGCombinerInfo &DCI) const {
   switch (N->getOpcode()) {
@@ -4689,6 +4827,12 @@ SDValue SparcTargetLowering::PerformDAGCombine(SDNode *N,
     return performSoftF128CompareCombine(N, DCI, *this, *Subtarget);
   case ISD::BITCAST:
     return PerformBITCASTCombine(N, DCI);
+  case ISD::SHL:
+    return PerformVISShlCombine(N, DCI);
+  case ISD::VSELECT:
+    if (isOperationCustom(ISD::VSELECT, N->getValueType(0)))
+      return LowerVISVSelect(SDValue(N, 0), DCI.DAG);
+    break;
   case ISD::BSWAP:
     return PerformBSWAPCombine(N, DCI);
   case ISD::STORE:
@@ -4756,6 +4900,22 @@ SparcTargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     BuildMI(*BB, MI, DL, TII.get(SP::FALIGNADATA), MI.getOperand(0).getReg())
         .add(MI.getOperand(1))
         .add(MI.getOperand(2));
+    MI.eraseFromParent();
+    return BB;
+  }
+  case SP::CMASK8_BSHUFFLE:
+  case SP::CMASK16_BSHUFFLE:
+  case SP::CMASK32_BSHUFFLE: {
+    // cmask sets GSR.mask from the compare bits for the bshuffle.
+    unsigned CmaskOpc = MI.getOpcode() == SP::CMASK8_BSHUFFLE    ? SP::CMASK8
+                        : MI.getOpcode() == SP::CMASK16_BSHUFFLE ? SP::CMASK16
+                                                                 : SP::CMASK32;
+    const TargetInstrInfo &TII = *Subtarget->getInstrInfo();
+    DebugLoc DL = MI.getDebugLoc();
+    BuildMI(*BB, MI, DL, TII.get(CmaskOpc)).add(MI.getOperand(1));
+    BuildMI(*BB, MI, DL, TII.get(SP::BSHUFFLE), MI.getOperand(0).getReg())
+        .add(MI.getOperand(2))
+        .add(MI.getOperand(3));
     MI.eraseFromParent();
     return BB;
   }

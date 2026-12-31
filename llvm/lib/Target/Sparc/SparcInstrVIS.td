@@ -192,7 +192,7 @@ def ADDXC : VISInst<0b000010001, "addxc", I64Regs>;
 let Defs = [ICC], Uses = [ICC] in
 def ADDXCCC : VISInst<0b000010011, "addxccc", I64Regs>;
 
-let rd = 0, rs1 = 0 in {
+let rd = 0, rs1 = 0, Defs = [ASR19], Uses = [ASR19] in {
 def CMASK8  : VISInstFormat<0b000011011, (outs), (ins I64Regs:$rs2),
               "cmask8 $rs2">;
 def CMASK16  : VISInstFormat<0b000011101, (outs), (ins I64Regs:$rs2),
@@ -496,6 +496,70 @@ def BSHUFFLE_MASK
     : Pseudo<(outs DFPRegs:$rd),
              (ins DFPRegs:$rs1, DFPRegs:$rs2, IntRegs:$mask), "",
              [(set v8i8:$rd, (SPbshuffle v8i8:$rs1, v8i8:$rs2, i32:$mask))]>;
+
+// A partitioned compare, with one bit per element in an integer register.
+def SDTSPvcmp : SDTypeProfile<1, 3, [SDTCisVT<0, i64>, SDTCisVec<1>,
+                                     SDTCisSameAs<1, 2>, SDTCisVT<3, OtherVT>]>;
+def SPvcmp : SDNode<"SPISD::VCMP", SDTSPvcmp>;
+
+let Predicates = [HasVIS, Is64Bit] in {
+foreach P = [[v4i16, FCMPGT16, FCMPLE16, FCMPEQ16, FCMPNE16],
+             [v2i32, FCMPGT32, FCMPLE32, FCMPEQ32, FCMPNE32]] in {
+  defvar VT = P[0];
+  def : Pat<(SPvcmp VT:$a, VT:$b, SETGT), (P[1] $a, $b)>;
+  def : Pat<(SPvcmp VT:$a, VT:$b, SETLE), (P[2] $a, $b)>;
+  def : Pat<(SPvcmp VT:$a, VT:$b, SETEQ), (P[3] $a, $b)>;
+  def : Pat<(SPvcmp VT:$a, VT:$b, SETNE), (P[4] $a, $b)>;
+}
+}
+let Predicates = [HasVIS3B, Is64Bit] in {
+def : Pat<(SPvcmp v8i8:$a, v8i8:$b, SETUGT), (FPCMPUGT8 $a, $b)>;
+def : Pat<(SPvcmp v8i8:$a, v8i8:$b, SETULE), (FPCMPULE8 $a, $b)>;
+def : Pat<(SPvcmp v8i8:$a, v8i8:$b, SETEQ), (FPCMPUEQ8 $a, $b)>;
+def : Pat<(SPvcmp v8i8:$a, v8i8:$b, SETNE), (FPCMPUNE8 $a, $b)>;
+}
+
+// Select bytes of two vectors by the bits of a partitioned compare, with
+// cmask and bshuffle.
+def SDTSPcmaskbshuffle
+    : SDTypeProfile<1, 3, [SDTCisVT<0, v8i8>, SDTCisVT<1, i64>,
+                           SDTCisVT<2, v8i8>, SDTCisVT<3, v8i8>]>;
+def SPcmask8bshuffle : SDNode<"SPISD::CMASK8_BSHUFFLE", SDTSPcmaskbshuffle>;
+def SPcmask16bshuffle : SDNode<"SPISD::CMASK16_BSHUFFLE", SDTSPcmaskbshuffle>;
+def SPcmask32bshuffle : SDNode<"SPISD::CMASK32_BSHUFFLE", SDTSPcmaskbshuffle>;
+
+let Predicates = [HasVIS3], usesCustomInserter = 1, hasNoSchedulingInfo = 1,
+    Defs = [ASR19] in
+foreach N = ["8", "16", "32"] in
+def CMASK#N#_BSHUFFLE
+    : Pseudo<(outs DFPRegs:$rd),
+             (ins I64Regs:$mask, DFPRegs:$rs1, DFPRegs:$rs2), "",
+             [(set v8i8:$rd, (!cast<SDNode>("SPcmask"#N#"bshuffle")
+                                 i64:$mask, v8i8:$rs1, v8i8:$rs2))]>;
+
+// fexpand of a v4i8: each byte zero-extended and shifted left by 4.
+def SDTSPfexpand : SDTypeProfile<1, 1, [SDTCisVT<0, v4i16>, SDTCisVT<1, v4i8>]>;
+def SPfexpand : SDNode<"SPISD::FEXPAND", SDTSPfexpand>;
+let Predicates = [HasVIS] in
+def : Pat<(SPfexpand v4i8:$a), (FEXPAND $a)>;
+
+// Shifts by a vector and saturating add and subtract.
+let Predicates = [HasVIS3] in {
+def : Pat<(v4i16 (shl v4i16:$a, v4i16:$b)), (FSLL16 $a, $b)>;
+def : Pat<(v4i16 (srl v4i16:$a, v4i16:$b)), (FSRL16 $a, $b)>;
+def : Pat<(v4i16 (sra v4i16:$a, v4i16:$b)), (FSRA16 $a, $b)>;
+def : Pat<(v4i16 (saddsat v4i16:$a, v4i16:$b)), (FPADDS16 $a, $b)>;
+def : Pat<(v4i16 (ssubsat v4i16:$a, v4i16:$b)), (FPSUBS16 $a, $b)>;
+def : Pat<(v2i16 (saddsat v2i16:$a, v2i16:$b)), (FPADDS16S $a, $b)>;
+def : Pat<(v2i16 (ssubsat v2i16:$a, v2i16:$b)), (FPSUBS16S $a, $b)>;
+}
+let Predicates = [HasVIS3, Is64Bit] in {
+def : Pat<(v2i32 (shl v2i32:$a, v2i32:$b)), (FSLL32 $a, $b)>;
+def : Pat<(v2i32 (srl v2i32:$a, v2i32:$b)), (FSRL32 $a, $b)>;
+def : Pat<(v2i32 (sra v2i32:$a, v2i32:$b)), (FSRA32 $a, $b)>;
+def : Pat<(v2i32 (saddsat v2i32:$a, v2i32:$b)), (FPADDS32 $a, $b)>;
+def : Pat<(v2i32 (ssubsat v2i32:$a, v2i32:$b)), (FPSUBS32 $a, $b)>;
+}
 
 // VIS3 instruction patterns.
 let Predicates = [HasVIS3] in {
