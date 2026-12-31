@@ -46,10 +46,8 @@ unsigned SparcTTIImpl::getNumberOfRegisters(unsigned ClassID) const {
   case FP128RRC:
     return 16;
   case VRRC:
-    // TODO We have vector capabilities as part of the VIS extensions, but the
-    // codegen doesn't currently use it. Revisit this when vector codegen is
-    // ready.
-    return 0;
+    // With VIS the vectors are in the double floating-point registers.
+    return TLI->hasVISVectors() ? 32 : 0;
   }
 
   llvm_unreachable("Unsupported register class");
@@ -62,13 +60,88 @@ SparcTTIImpl::getRegisterBitWidth(TargetTransformInfo::RegisterKind K) const {
     // TODO When targeting V8+ ABI, G and O registers are 64-bit.
     return TypeSize::getFixed(ST->is64Bit() ? 64 : 32);
   case TargetTransformInfo::RGK_FixedWidthVector:
-    // TODO We have vector capabilities as part of the VIS extensions, but the
-    // codegen doesn't currently use it. Revisit this when vector codegen is
-    // ready.
-    return TypeSize::getFixed(0);
+    return TypeSize::getFixed(TLI->hasVISVectors() ? 64 : 0);
   case TargetTransformInfo::RGK_ScalableVector:
     return TypeSize::getScalable(0);
   }
 
   llvm_unreachable("Unsupported register kind");
+}
+
+bool SparcTTIImpl::isVISVectorType(MVT VT) const {
+  return VT.isVector() && TLI->isFPRegType(VT);
+}
+
+// With VIS3 an element moves through an integer register, else through the
+// stack.
+InstructionCost SparcTTIImpl::getVectorInstrCost(
+    unsigned Opcode, Type *Val, TTI::TargetCostKind CostKind, unsigned Index,
+    const Value *Op0, const Value *Op1, TTI::VectorInstrContext VIC) const {
+  std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(Val);
+  if (CostKind != TTI::TCK_RecipThroughput || !isVISVectorType(LT.second) ||
+      (Opcode != Instruction::ExtractElement &&
+       Opcode != Instruction::InsertElement))
+    return BaseT::getVectorInstrCost(Opcode, Val, CostKind, Index, Op0, Op1,
+                                     VIC);
+  bool InIntReg =
+      ST->isVIS3() && Index != -1U &&
+      TLI->isTypeLegal(MVT::getIntegerVT(LT.second.getSizeInBits()));
+  if (Opcode == Instruction::ExtractElement)
+    return InIntReg ? 2 : 4;
+  return InIntReg ? 4 : 5;
+}
+
+// A vector access that is not aligned to its size is split into accesses of
+// the alignment, each with a shift and, for a load, an or, in an integer
+// register. The vector moves to or from it with VIS3, else through the stack.
+InstructionCost SparcTTIImpl::getMemoryOpCost(
+    unsigned Opcode, Type *Src, Align Alignment, unsigned AddressSpace,
+    TTI::TargetCostKind CostKind, TTI::OperandValueInfo OpInfo,
+    const Instruction *I) const {
+  std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(Src);
+  if (CostKind == TTI::TCK_RecipThroughput && isVISVectorType(LT.second)) {
+    uint64_t Size = LT.second.getStoreSize();
+    if (Alignment.value() < Size) {
+      uint64_t Parts = Size / Alignment.value();
+      unsigned Move = ST->isVIS3() ? 1 : 3;
+      return LT.first *
+             ((Opcode == Instruction::Load ? 3 : 2) * Parts + Move);
+    }
+  }
+  return BaseT::getMemoryOpCost(Opcode, Src, Alignment, AddressSpace, CostKind,
+                                OpInfo, I);
+}
+
+// With VIS2 a shuffle is bmask and bshuffle and the mask. With VIS a rotation
+// is faligndata, else a shuffle goes through the stack.
+InstructionCost SparcTTIImpl::getShuffleCost(
+    TTI::ShuffleKind Kind, VectorType *DstTy, VectorType *SrcTy,
+    TTI::TargetCostKind CostKind, ArrayRef<int> Mask, int Index,
+    VectorType *SubTp, ArrayRef<const Value *> Args, const Instruction *CtxI,
+    TTI::VectorInstrContext VIC) const {
+  std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(SrcTy);
+  if (CostKind != TTI::TCK_RecipThroughput || !isVISVectorType(LT.second) ||
+      Kind == TTI::SK_ExtractSubvector || Kind == TTI::SK_InsertSubvector)
+    return BaseT::getShuffleCost(Kind, DstTy, SrcTy, CostKind, Mask, Index,
+                                 SubTp, Args, CtxI, VIC);
+  if (ST->isVIS2())
+    return LT.first * 3;
+  if (Kind == TTI::SK_Splice)
+    return LT.first * 3;
+  return LT.first * (2 * LT.second.getVectorNumElements() + 2);
+}
+
+// A compare is a partitioned compare, cmask and bshuffle, and a select on it
+// folds into the bshuffle.
+InstructionCost SparcTTIImpl::getCmpSelInstrCost(
+    unsigned Opcode, Type *ValTy, Type *CondTy, CmpInst::Predicate VecPred,
+    TTI::TargetCostKind CostKind, TTI::OperandValueInfo Op1Info,
+    TTI::OperandValueInfo Op2Info, const Instruction *I) const {
+  std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(ValTy);
+  if (CostKind == TTI::TCK_RecipThroughput && isVISVectorType(LT.second) &&
+      TLI->isOperationCustom(ISD::SETCC, LT.second) &&
+      (Opcode == Instruction::ICmp || Opcode == Instruction::Select))
+    return LT.first * (Opcode == Instruction::ICmp ? 3 : 1);
+  return BaseT::getCmpSelInstrCost(Opcode, ValTy, CondTy, VecPred, CostKind,
+                                   Op1Info, Op2Info, I);
 }

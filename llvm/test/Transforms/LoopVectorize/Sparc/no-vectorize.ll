@@ -2,8 +2,8 @@
 ; RUN: opt < %s -passes=loop-vectorize -mtriple sparc -S | FileCheck %s -check-prefixes=SPARC,SPARC32
 ; RUN: opt < %s -passes=loop-vectorize -mtriple sparcv9 -S | FileCheck %s -check-prefixes=SPARC,SPARC64
 
-;; At the moment the backend doesn't support vector instructions.
-;; Make sure that nothing gets vectorized, even those with explicit hints.
+;; Without VIS there are no vector registers. Make sure that nothing gets
+;; vectorized, even those with explicit hints.
 ;; The code is based on the C++ reproducer at https://github.com/sparclinux/issues/issues/69#issuecomment-3822053617
 
 @glob = global i16 0, align 2
