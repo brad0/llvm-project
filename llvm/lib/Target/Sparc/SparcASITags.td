@@ -50,3 +50,17 @@ def : ASITag<"ASI_P_L", "ASI_PRIMARY_LITTLE", 0x88>;
 def : ASITag<"ASI_S_L", "ASI_SECONDARY_LITTLE", 0x89>;
 def : ASITag<"ASI_PNF_L", "ASI_PRIMARY_NOFAULT_LITTLE", 0x8A>;
 def : ASITag<"ASI_SNF_L", "ASI_SECONDARY_NOFAULT_LITTLE", 0x8B>;
+
+// The partial store ASIs, which only have the short names.
+def : ASITag<"ASI_PST8_P", "", 0xC0>;
+def : ASITag<"ASI_PST8_S", "", 0xC1>;
+def : ASITag<"ASI_PST16_P", "", 0xC2>;
+def : ASITag<"ASI_PST16_S", "", 0xC3>;
+def : ASITag<"ASI_PST32_P", "", 0xC4>;
+def : ASITag<"ASI_PST32_S", "", 0xC5>;
+def : ASITag<"ASI_PST8_PL", "", 0xC8>;
+def : ASITag<"ASI_PST8_SL", "", 0xC9>;
+def : ASITag<"ASI_PST16_PL", "", 0xCA>;
+def : ASITag<"ASI_PST16_SL", "", 0xCB>;
+def : ASITag<"ASI_PST32_PL", "", 0xCC>;
+def : ASITag<"ASI_PST32_SL", "", 0xCD>;

@@ -59,3 +59,29 @@ casxa [%i0] #ASI_SECONDARY_LITTLE, %l6, %o2
 casxa [%i0] #ASI_PRIMARY_NOFAULT_LITTLE, %l6, %o2
 ! V9: casxa [%i0] #ASI_SNF_L, %l6, %o2        ! encoding: [0xd5,0xf6,0x11,0x76]
 casxa [%i0] #ASI_SECONDARY_NOFAULT_LITTLE, %l6, %o2
+
+!! The partial store ASIs
+! V9: stda %f2, [%o0+%o1] #ASI_PST8_P ! encoding: [0xc5,0xba,0x18,0x09]
+stda %f2, [%o0+%o1] #ASI_PST8_P
+! V9: stda %f2, [%o0+%o1] #ASI_PST8_S ! encoding: [0xc5,0xba,0x18,0x29]
+stda %f2, [%o0+%o1] #ASI_PST8_S
+! V9: stda %f2, [%o0+%o1] #ASI_PST16_P ! encoding: [0xc5,0xba,0x18,0x49]
+stda %f2, [%o0+%o1] #ASI_PST16_P
+! V9: stda %f2, [%o0+%o1] #ASI_PST16_S ! encoding: [0xc5,0xba,0x18,0x69]
+stda %f2, [%o0+%o1] #ASI_PST16_S
+! V9: stda %f2, [%o0+%o1] #ASI_PST32_P ! encoding: [0xc5,0xba,0x18,0x89]
+stda %f2, [%o0+%o1] #ASI_PST32_P
+! V9: stda %f2, [%o0+%o1] #ASI_PST32_S ! encoding: [0xc5,0xba,0x18,0xa9]
+stda %f2, [%o0+%o1] #ASI_PST32_S
+! V9: stda %f2, [%o0+%o1] #ASI_PST8_PL ! encoding: [0xc5,0xba,0x19,0x09]
+stda %f2, [%o0+%o1] #ASI_PST8_PL
+! V9: stda %f2, [%o0+%o1] #ASI_PST8_SL ! encoding: [0xc5,0xba,0x19,0x29]
+stda %f2, [%o0+%o1] #ASI_PST8_SL
+! V9: stda %f2, [%o0+%o1] #ASI_PST16_PL ! encoding: [0xc5,0xba,0x19,0x49]
+stda %f2, [%o0+%o1] #ASI_PST16_PL
+! V9: stda %f2, [%o0+%o1] #ASI_PST16_SL ! encoding: [0xc5,0xba,0x19,0x69]
+stda %f2, [%o0+%o1] #ASI_PST16_SL
+! V9: stda %f2, [%o0+%o1] #ASI_PST32_PL ! encoding: [0xc5,0xba,0x19,0x89]
+stda %f2, [%o0+%o1] #ASI_PST32_PL
+! V9: stda %f2, [%o0+%o1] #ASI_PST32_SL ! encoding: [0xc5,0xba,0x19,0xa9]
+stda %f2, [%o0+%o1] #ASI_PST32_SL
