@@ -513,6 +513,30 @@ def SDTSPvcmp : SDTypeProfile<1, 3, [SDTCisVT<0, i64>, SDTCisVec<1>,
                                      SDTCisSameAs<1, 2>, SDTCisVT<3, OtherVT>]>;
 def SPvcmp : SDNode<"SPISD::VCMP", SDTSPvcmp>;
 
+// An 8-byte vector load or store that is not 8-byte aligned.
+def SDTSPloadunaligned : SDTypeProfile<1, 1, [SDTCisVT<0, v8i8>,
+                                              SDTCisPtrTy<1>]>;
+def SPloadunaligned : SDNode<"SPISD::LOAD_UNALIGNED", SDTSPloadunaligned,
+                             [SDNPHasChain, SDNPMayLoad, SDNPMemOperand]>;
+def SDTSPstoreunaligned : SDTypeProfile<0, 2, [SDTCisVT<0, v8i8>,
+                                               SDTCisPtrTy<1>]>;
+def SPstoreunaligned : SDNode<"SPISD::STORE_UNALIGNED", SDTSPstoreunaligned,
+                              [SDNPHasChain, SDNPMayStore, SDNPMemOperand]>;
+
+// Without the OSA 2017 misaligned loads and stores, a load is the two
+// doublewords holding the first and last byte merged with faligndata, and a
+// store is the value rotated with faligndata and two partial stores.
+let usesCustomInserter = 1, hasNoSchedulingInfo = 1, Defs = [ASR19] in {
+let mayLoad = 1 in
+def LDUNALIGNED : Pseudo<(outs DFPRegs:$rd), (ins I64Regs:$ptr), "", []>;
+let mayStore = 1 in
+def STUNALIGNED : Pseudo<(outs), (ins DFPRegs:$val, I64Regs:$ptr), "", []>;
+}
+let Predicates = [HasVIS, Is64Bit] in {
+def : Pat<(v8i8 (SPloadunaligned i64:$ptr)), (LDUNALIGNED $ptr)>;
+def : Pat<(SPstoreunaligned v8i8:$val, i64:$ptr), (STUNALIGNED $val, $ptr)>;
+}
+
 let Predicates = [HasVIS, Is64Bit] in {
 foreach P = [[v4i16, FCMPGT16, FCMPLE16, FCMPEQ16, FCMPNE16],
              [v2i32, FCMPGT32, FCMPLE32, FCMPEQ32, FCMPNE32]] in {

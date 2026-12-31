@@ -284,3 +284,9 @@ def : Pat<(f64 (fneg (any_fma f64:$rs1, f64:$rs2, (fneg f64:$sub)))), (FNMSUBD $
 defm : VIS4BPats<"8", v8i8>;
 defm : VIS4BPats<"16", v4i16>;
 defm : VIS4BPats<"32", v2i32>;
+
+// Misaligned vector loads and stores.
+let Predicates = [HasOSA2017, Is64Bit], AddedComplexity = 1 in {
+def : Pat<(v8i8 (SPloadunaligned i64:$ptr)), (LDMFDrr $ptr, (i64 G0))>;
+def : Pat<(SPstoreunaligned v8i8:$val, i64:$ptr), (STMFDrr $val, $ptr, (i64 G0))>;
+}

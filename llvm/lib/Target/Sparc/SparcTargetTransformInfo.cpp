@@ -91,9 +91,10 @@ InstructionCost SparcTTIImpl::getVectorInstrCost(
   return InIntReg ? 4 : 5;
 }
 
-// A vector access that is not aligned to its size is split into accesses of
-// the alignment, each with a shift and, for a load, an or, in an integer
-// register. The vector moves to or from it with VIS3, else through the stack.
+// Any other vector access that is not aligned to its size is split into
+// accesses of the alignment, each with a shift and, for a load, an or, in an
+// integer register. The vector moves to or from it with VIS3, else through
+// the stack.
 InstructionCost SparcTTIImpl::getMemoryOpCost(
     unsigned Opcode, Type *Src, Align Alignment, unsigned AddressSpace,
     TTI::TargetCostKind CostKind, TTI::OperandValueInfo OpInfo,
@@ -101,6 +102,15 @@ InstructionCost SparcTTIImpl::getMemoryOpCost(
   std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(Src);
   if (CostKind == TTI::TCK_RecipThroughput && isVISVectorType(LT.second)) {
     uint64_t Size = LT.second.getStoreSize();
+    // On 64-bit, an 8-byte access is ldmfd or stmfd with OSA 2017, each about
+    // two cycles slower than ldd or std on a SPARC M8. Else a load is two
+    // alignaddr, two ldd and faligndata, and a store faligndata, the masks
+    // and two partial stores, which are slow on a SPARC T5.
+    if (Alignment.value() < Size && Size == 8 && ST->is64Bit()) {
+      if (ST->isOSA2017())
+        return LT.first * 6;
+      return LT.first * (Opcode == Instruction::Load ? 8 : 20);
+    }
     if (Alignment.value() < Size) {
       uint64_t Parts = Size / Alignment.value();
       unsigned Move = ST->isVIS3() ? 1 : 3;

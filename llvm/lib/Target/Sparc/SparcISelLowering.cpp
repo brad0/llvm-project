@@ -1971,6 +1971,10 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
            ISD::INSERT_VECTOR_ELT, ISD::SCALAR_TO_VECTOR, ISD::VECTOR_SHUFFLE},
           VT, Custom);
     }
+    // An 8-byte vector access that is not 8-byte aligned gets VIS code.
+    if (Subtarget->is64Bit())
+      setOperationAction({ISD::LOAD, ISD::STORE},
+                         {MVT::v8i8, MVT::v4i16, MVT::v2i32}, Custom);
     setOperationAction(ISD::CONCAT_VECTORS, {MVT::v8i8, MVT::v4i16}, Legal);
     setOperationAction(ISD::EXTRACT_SUBVECTOR, {MVT::v4i8, MVT::v2i16}, Legal);
     // fpadd16, fpadd32, fpadd16s and their fpsub forms.
@@ -3940,6 +3944,23 @@ static SDValue LowerLOAD(SDValue Op, SelectionDAG &DAG)
   if (MemVT == MVT::f128)
     return LowerF128Load(Op, DAG);
 
+  // An 8-byte vector load that is not 8-byte aligned. A volatile one keeps
+  // the generic expansion, which loads only its own bytes.
+  if (MemVT.isVector() && MemVT.getStoreSize() == 8 &&
+      LdNode->getAlign() < Align(8)) {
+    SDLoc DL(Op);
+    if (LdNode->isVolatile()) {
+      auto [Val, Chain] =
+          DAG.getTargetLoweringInfo().expandUnalignedLoad(LdNode, DAG);
+      return DAG.getMergeValues({Val, Chain}, DL);
+    }
+    SDValue Ops[] = {LdNode->getChain(), LdNode->getBasePtr()};
+    SDValue Ld = DAG.getMemIntrinsicNode(
+        SPISD::LOAD_UNALIGNED, DL, DAG.getVTList(MVT::v8i8, MVT::Other), Ops,
+        MVT::v8i8, LdNode->getMemOperand());
+    return DAG.getMergeValues({DAG.getBitcast(MemVT, Ld), Ld.getValue(1)}, DL);
+  }
+
   return Op;
 }
 
@@ -3988,6 +4009,17 @@ static SDValue LowerSTORE(SDValue Op, SelectionDAG &DAG)
   EVT MemVT = St->getMemoryVT();
   if (MemVT == MVT::f128)
     return LowerF128Store(Op, DAG);
+
+  if (MemVT.isVector() && MemVT.getStoreSize() == 8 &&
+      St->getAlign() < Align(8)) {
+    if (St->isVolatile())
+      return DAG.getTargetLoweringInfo().expandUnalignedStore(St, DAG);
+    SDValue Ops[] = {St->getChain(), DAG.getBitcast(MVT::v8i8, St->getValue()),
+                     St->getBasePtr()};
+    return DAG.getMemIntrinsicNode(SPISD::STORE_UNALIGNED, dl,
+                                   DAG.getVTList(MVT::Other), Ops, MVT::v8i8,
+                                   St->getMemOperand());
+  }
 
   if (MemVT == MVT::i64 && St->getAlign() >= Align(8)) {
     // Custom handling for aligned i64 stores: turn it into a bitcast and a
@@ -4906,6 +4938,98 @@ SparcTargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     BuildMI(*BB, MI, DL, TII.get(SP::WRASRrr), SP::ASR19)
         .addReg(SP::G0)
         .addReg(Val);
+    MI.eraseFromParent();
+    return BB;
+  }
+  case SP::LDUNALIGNED: {
+    // alignaddr %ptr, 7 and alignaddr %ptr, %g0 give the doublewords holding
+    // the last and first byte, and the second sets GSR.align for faligndata.
+    const TargetInstrInfo &TII = *Subtarget->getInstrInfo();
+    MachineRegisterInfo &MRI = BB->getParent()->getRegInfo();
+    DebugLoc DL = MI.getDebugLoc();
+    Register Ptr = MI.getOperand(1).getReg();
+    Register Seven32 = MRI.createVirtualRegister(&SP::IntRegsRegClass);
+    Register Seven = MRI.createVirtualRegister(&SP::I64RegsRegClass);
+    Register Lo = MRI.createVirtualRegister(&SP::I64RegsRegClass);
+    Register Hi = MRI.createVirtualRegister(&SP::I64RegsRegClass);
+    Register D0 = MRI.createVirtualRegister(&SP::DFPRegsRegClass);
+    Register D1 = MRI.createVirtualRegister(&SP::DFPRegsRegClass);
+    BuildMI(*BB, MI, DL, TII.get(SP::ORri), Seven32).addReg(SP::G0).addImm(7);
+    BuildMI(*BB, MI, DL, TII.get(TargetOpcode::COPY), Seven).addReg(Seven32);
+    BuildMI(*BB, MI, DL, TII.get(SP::ALIGNADDR), Hi).addReg(Ptr).addReg(Seven);
+    BuildMI(*BB, MI, DL, TII.get(SP::ALIGNADDR), Lo).addReg(Ptr).addReg(SP::G0);
+    BuildMI(*BB, MI, DL, TII.get(SP::LDDFri), D0)
+        .addReg(Lo)
+        .addImm(0)
+        .cloneMemRefs(MI);
+    BuildMI(*BB, MI, DL, TII.get(SP::LDDFri), D1)
+        .addReg(Hi)
+        .addImm(0)
+        .cloneMemRefs(MI);
+    BuildMI(*BB, MI, DL, TII.get(SP::FALIGNADATA), MI.getOperand(0).getReg())
+        .addReg(D0)
+        .addReg(D1);
+    MI.eraseFromParent();
+    return BB;
+  }
+  case SP::STUNALIGNED: {
+    // alignaddrl sets GSR.align to rotate the value so that each byte lines
+    // up with its address. Partial stores then write the bytes from the
+    // address to the end of its doubleword, and the rest to the next one.
+    const TargetInstrInfo &TII = *Subtarget->getInstrInfo();
+    MachineRegisterInfo &MRI = BB->getParent()->getRegInfo();
+    DebugLoc DL = MI.getDebugLoc();
+    Register Val = MI.getOperand(0).getReg();
+    Register Ptr = MI.getOperand(1).getReg();
+    auto NewReg = [&](const TargetRegisterClass *RC) {
+      return MRI.createVirtualRegister(RC);
+    };
+    Register Seven32 = NewReg(&SP::IntRegsRegClass);
+    Register Seven = NewReg(&SP::I64RegsRegClass);
+    Register Lo = NewReg(&SP::I64RegsRegClass);
+    Register Hi = NewReg(&SP::I64RegsRegClass);
+    Register Rot = NewReg(&SP::DFPRegsRegClass);
+    Register Ptr32 = NewReg(&SP::IntRegsRegClass);
+    Register Off32 = NewReg(&SP::IntRegsRegClass);
+    Register Off = NewReg(&SP::I64RegsRegClass);
+    Register All32 = NewReg(&SP::IntRegsRegClass);
+    Register All = NewReg(&SP::I64RegsRegClass);
+    Register LoMask = NewReg(&SP::I64RegsRegClass);
+    Register LoMask32 = NewReg(&SP::IntRegsRegClass);
+    Register HiMask32 = NewReg(&SP::IntRegsRegClass);
+    Register HiMask = NewReg(&SP::I64RegsRegClass);
+    BuildMI(*BB, MI, DL, TII.get(SP::ORri), Seven32).addReg(SP::G0).addImm(7);
+    BuildMI(*BB, MI, DL, TII.get(TargetOpcode::COPY), Seven).addReg(Seven32);
+    BuildMI(*BB, MI, DL, TII.get(SP::ALIGNADDR), Hi).addReg(Ptr).addReg(Seven);
+    BuildMI(*BB, MI, DL, TII.get(SP::ALIGNADDRL), Lo)
+        .addReg(Ptr)
+        .addReg(SP::G0);
+    BuildMI(*BB, MI, DL, TII.get(SP::FALIGNADATA), Rot).addReg(Val).addReg(Val);
+    // Byte i of a doubleword is mask bit 7 - i.
+    BuildMI(*BB, MI, DL, TII.get(TargetOpcode::COPY), Ptr32).addReg(Ptr);
+    BuildMI(*BB, MI, DL, TII.get(SP::ANDri), Off32).addReg(Ptr32).addImm(7);
+    BuildMI(*BB, MI, DL, TII.get(TargetOpcode::COPY), Off).addReg(Off32);
+    BuildMI(*BB, MI, DL, TII.get(SP::ORri), All32).addReg(SP::G0).addImm(255);
+    BuildMI(*BB, MI, DL, TII.get(TargetOpcode::COPY), All).addReg(All32);
+    BuildMI(*BB, MI, DL, TII.get(SP::SRLXrr), LoMask).addReg(All).addReg(Off);
+    BuildMI(*BB, MI, DL, TII.get(TargetOpcode::COPY), LoMask32).addReg(LoMask);
+    BuildMI(*BB, MI, DL, TII.get(SP::XORri), HiMask32)
+        .addReg(LoMask32)
+        .addImm(255);
+    BuildMI(*BB, MI, DL, TII.get(TargetOpcode::COPY), HiMask).addReg(HiMask32);
+    const unsigned ASI_PST8_P = 0xC0;
+    BuildMI(*BB, MI, DL, TII.get(SP::STDFArr))
+        .addReg(Lo)
+        .addReg(LoMask)
+        .addReg(Rot)
+        .addImm(ASI_PST8_P)
+        .cloneMemRefs(MI);
+    BuildMI(*BB, MI, DL, TII.get(SP::STDFArr))
+        .addReg(Hi)
+        .addReg(HiMask)
+        .addReg(Rot)
+        .addImm(ASI_PST8_P)
+        .cloneMemRefs(MI);
     MI.eraseFromParent();
     return BB;
   }

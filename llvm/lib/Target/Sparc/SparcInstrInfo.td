@@ -795,12 +795,13 @@ multiclass Store<string OpcStr, bits<6> Op3Val, SDPatternOperator OpNode,
 
 multiclass StoreASI<string OpcStr, bits<6> Op3Val, RegisterClass RC,
                InstrItinClass itin = IIC_st> {
+  let mayStore = 1 in
   def rr : F3_1_asi<3, Op3Val, (outs), (ins (MEMrr $rs1, $rs2):$addr, RC:$rd, ASITag:$asi),
            !strconcat(OpcStr, "a $rd, [$addr] $asi"),
            [],
            itin>;
 
-  let Predicates = [HasV9], Uses = [ASR3] in
+  let Predicates = [HasV9], Uses = [ASR3], mayStore = 1 in
   def ri : F3_2<3, Op3Val, (outs), (ins (MEMri $rs1, $simm13):$addr, RC:$rd),
            !strconcat(OpcStr, "a $rd, [$addr] %asi"),
            [],
