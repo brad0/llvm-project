@@ -180,6 +180,7 @@ class SemaOpenMP;
 class SemaPPC;
 class SemaPseudoObject;
 class SemaRISCV;
+class SemaSPARC;
 class SemaSPIRV;
 class SemaSYCL;
 class SemaSwift;
@@ -1593,6 +1594,11 @@ public:
     return *RISCVPtr;
   }
 
+  SemaSPARC &SPARC() {
+    assert(SPARCPtr);
+    return *SPARCPtr;
+  }
+
   SemaSPIRV &SPIRV() {
     assert(SPIRVPtr);
     return *SPIRVPtr;
@@ -1676,6 +1682,7 @@ private:
   std::unique_ptr<SemaPPC> PPCPtr;
   std::unique_ptr<SemaPseudoObject> PseudoObjectPtr;
   std::unique_ptr<SemaRISCV> RISCVPtr;
+  std::unique_ptr<SemaSPARC> SPARCPtr;
   std::unique_ptr<SemaSPIRV> SPIRVPtr;
   std::unique_ptr<SemaSYCL> SYCLPtr;
   std::unique_ptr<SemaSwift> SwiftPtr;

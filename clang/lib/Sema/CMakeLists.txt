@@ -87,6 +87,7 @@ add_clang_library(clangSema
   SemaStmt.cpp
   SemaStmtAsm.cpp
   SemaStmtAttr.cpp
+  SemaSPARC.cpp
   SemaSPIRV.cpp
   SemaSYCL.cpp
   SemaSwift.cpp

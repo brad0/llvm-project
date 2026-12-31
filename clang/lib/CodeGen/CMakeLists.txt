@@ -137,6 +137,7 @@ add_clang_library(clangCodeGen
   TargetBuiltins/PPC.cpp
   TargetBuiltins/RISCV.cpp
   TargetBuiltins/SPIR.cpp
+  TargetBuiltins/Sparc.cpp
   TargetBuiltins/SystemZ.cpp
   TargetBuiltins/WebAssembly.cpp
   TargetBuiltins/X86.cpp

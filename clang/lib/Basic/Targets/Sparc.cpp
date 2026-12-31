@@ -13,10 +13,31 @@
 #include "Sparc.h"
 #include "Targets.h"
 #include "clang/Basic/MacroBuilder.h"
+#include "clang/Basic/TargetBuiltins.h"
 #include "llvm/ADT/StringSwitch.h"
 
 using namespace clang;
 using namespace clang::targets;
+
+static constexpr int NumBuiltins =
+    clang::Sparc::LastTSBuiltin - Builtin::FirstTSBuiltin;
+
+#define GET_BUILTIN_STR_TABLE
+#include "clang/Basic/BuiltinsSparc.inc"
+#undef GET_BUILTIN_STR_TABLE
+
+// All of the SPARC builtins have the __builtin_vis_ prefix.
+static constexpr Builtin::Info PrefixedBuiltinInfos[] = {
+#define GET_BUILTIN_PREFIXED_INFOS
+#include "clang/Basic/BuiltinsSparc.inc"
+#undef GET_BUILTIN_PREFIXED_INFOS
+};
+static_assert(std::size(PrefixedBuiltinInfos) == NumBuiltins);
+
+llvm::SmallVector<Builtin::InfosShard>
+SparcTargetInfo::getTargetBuiltins() const {
+  return {{&BuiltinStrings, PrefixedBuiltinInfos, "__builtin_vis_"}};
+}
 
 const char *const SparcTargetInfo::GCCRegNames[] = {
     // clang-format off
