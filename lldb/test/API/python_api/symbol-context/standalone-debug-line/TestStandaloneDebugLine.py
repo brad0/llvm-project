@@ -9,7 +9,7 @@ from lldbsuite.test.lldbtest import *
 class StandaloneDebugLineTestCase(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
-    @skipUnlessPlatform(["linux"])
+    @skipUnlessPlatform(["linux", "freebsd", "netbsd", "openbsd"])
     @skipIfLLVMTargetMissing("X86")
     def test(self):
         object_path = self.getBuildArtifact("line.o")

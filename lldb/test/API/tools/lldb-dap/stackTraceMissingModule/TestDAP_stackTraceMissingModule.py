@@ -11,7 +11,7 @@ from lldbsuite.test.tools.lldb_dap import DAPTestCaseBase
 
 
 class TestDAP_stackTraceMissingModule(DAPTestCaseBase):
-    @skipUnlessPlatform(["linux"])
+    @skipUnlessPlatform(["linux", "freebsd", "netbsd"])
     def test_missingModule(self):
         """Test that the stack frame without a module still has assembly source."""
         program = self.getBuildArtifact("a.out")

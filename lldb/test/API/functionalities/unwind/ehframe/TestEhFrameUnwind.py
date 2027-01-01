@@ -8,7 +8,7 @@ from lldbsuite.test import lldbutil
 
 
 class EHFrameBasedUnwind(TestBase):
-    @skipUnlessPlatform(["linux"])
+    @skipUnlessPlatform(["linux", "freebsd", "netbsd", "openbsd"])
     @skipIf(archs=["aarch64", "arm$", "i386", "i686"])
     def test(self):
         """Test that we can backtrace correctly from Non ABI  functions on the stack"""

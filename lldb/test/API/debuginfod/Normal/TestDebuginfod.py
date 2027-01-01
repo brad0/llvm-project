@@ -22,7 +22,7 @@ class DebugInfodTests(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
     SHARED_BUILD_TESTCASE = False
 
-    @skipUnlessPlatform(["linux", "freebsd"])
+    @skipUnlessPlatform(["linux", "freebsd", "netbsd", "openbsd"])
     def test_normal_no_symbols(self):
         """
         Validate behavior with no symbols or symbol locator.
@@ -31,7 +31,7 @@ class DebugInfodTests(TestBase):
         test_root = self.config_test(["a.out"])
         self.try_breakpoint(False)
 
-    @skipUnlessPlatform(["linux", "freebsd"])
+    @skipUnlessPlatform(["linux", "freebsd", "netbsd", "openbsd"])
     def test_normal_default(self):
         """
         Validate behavior with symbols, but no symbol locator.

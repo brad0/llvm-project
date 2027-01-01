@@ -13,7 +13,7 @@ from lldbsuite.test.lldbtest import TestBase, line_number, configuration
 import lldbsuite.test.lldbutil as lldbutil
 
 
-@skipUnlessPlatform(["linux"])
+@skipUnlessPlatform(["linux", "freebsd", "netbsd"])
 class StepThroughTrampolineWithSymbol(TestBase):
     SYMBOL_NAME = "lib_add"
     MOLD_STYLE_SYMBOL_NAME = "lib_add$plt"

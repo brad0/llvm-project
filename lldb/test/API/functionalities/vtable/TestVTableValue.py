@@ -15,7 +15,7 @@ class TestVTableValue(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
     @skipIf(compiler="clang", compiler_version=["<", "9.0"])
-    @skipUnlessPlatform(["linux", "macosx"])
+    @skipUnlessPlatform(["linux", "macosx", "freebsd", "netbsd", "openbsd"])
     def test_vtable(self):
         self.build()
         lldbutil.run_to_source_breakpoint(
@@ -75,7 +75,7 @@ class TestVTableValue(TestBase):
             self.verify_vtable_entry(vtable_entry, vtable_addr, idx)
 
     @skipIf(compiler="clang", compiler_version=["<", "9.0"])
-    @skipUnlessPlatform(["linux", "macosx"])
+    @skipUnlessPlatform(["linux", "macosx", "freebsd", "netbsd", "openbsd"])
     def test_base_class_ptr(self):
         self.build()
         target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
@@ -97,7 +97,7 @@ class TestVTableValue(TestBase):
         self.assertEqual(shape_ptr_vtable.GetNumChildren(), 4)
         self.assertEqual(shape_ptr_vtable.GetName(), "vtable for Shape")
 
-    @skipUnlessPlatform(["linux", "macosx"])
+    @skipUnlessPlatform(["linux", "macosx", "freebsd", "netbsd", "openbsd"])
     def test_no_vtable(self):
         self.build()
         lldbutil.run_to_source_breakpoint(
@@ -116,7 +116,7 @@ class TestVTableValue(TestBase):
             'no language runtime support for the language "c"',
         )
 
-    @skipUnlessPlatform(["linux", "macosx"])
+    @skipUnlessPlatform(["linux", "macosx", "freebsd", "netbsd", "openbsd"])
     def test_overwrite_vtable(self):
         self.build()
         target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(

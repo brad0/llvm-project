@@ -105,7 +105,7 @@ class CommandLineCompletionTestCase(TestBase):
         self.complete_from_to("process load Makef", "process load Makefile")
 
     @skipIfTargetDoesNotSupportSharedLibraries()
-    @skipUnlessPlatform(["linux"])
+    @skipUnlessPlatform(["linux", "freebsd", "netbsd", "openbsd"])
     def test_process_unload(self):
         """Test the completion for "process unload <index>" """
         # This tab completion should not work without a running process.
