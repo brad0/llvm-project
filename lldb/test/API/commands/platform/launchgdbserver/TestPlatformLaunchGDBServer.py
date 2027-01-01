@@ -20,7 +20,7 @@ class TestPlatformProcessLaunchGDBServer(TestBase):
     @skipIfRemote
     # Windows cannot delete the executable while it is running.
     # On Darwin we may be using debugserver.
-    @skipUnlessPlatform(["linux"])
+    @skipUnlessPlatform(["linux", "netbsd"])
     @add_test_categories(["lldb-server"])
     def test_launch_error(self):
         """

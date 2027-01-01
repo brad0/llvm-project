@@ -1,4 +1,4 @@
-# REQUIRES: system-freebsd
+# REQUIRES: system-freebsd || system-netbsd
 
 # RUN: cp %p/Inputs/break_stepout.c %t.c
 # RUN: %clang_host -O0 -g -o %t %t.c

@@ -3,7 +3,7 @@
 # unwind info for the "inner" function if it encountered if after the split
 # function. The presence of debug info is important for this test.
 
-# REQUIRES: system-linux, native
+# REQUIRES: (system-linux || system-netbsd), native
 # REQUIRES: target-x86_64
 
 # RUN: %clang_host %S/Inputs/basic-block-sections-with-dwarf.s -o %t

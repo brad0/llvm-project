@@ -252,7 +252,7 @@ class TestStatusline(PExpectTest):
         # The flush drops the cached frame, and with it the location.
         self.child.expect_exact("a.out | breakpoint 1.1")
 
-    @skipUnlessPlatform(["linux"])
+    @skipUnlessPlatform(["linux", "netbsd"])
     def test_target_symbols_add(self):
         """Regression test: adding symbols while the statusline is enabled
         should not crash. The bug was a stale Symbol pointer in the cached
